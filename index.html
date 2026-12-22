@@ -23,7 +23,7 @@
    LAYOUT: pantalla completa; paneles blancos a la izquierda, juego siempre visible. */
 :root{--red:#e10b17;--ink:#111316;--paper:#fff;--mute:#5d636b;--line:#e3e5e8;--yel:#ffd21f;--glass:rgba(255,255,255,.94)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;touch-action:manipulation;-webkit-text-size-adjust:100%;background:#7fa9cf;color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overscroll-behavior:none}
+*{touch-action:manipulation}html,body{margin:0;height:100%;overflow:hidden;touch-action:manipulation;-webkit-text-size-adjust:100%;background:#7fa9cf;color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overscroll-behavior:none}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 button:focus-visible,input:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
 .num{font-family:"Barlow Condensed",sans-serif;font-weight:800;font-style:italic;font-variant-numeric:tabular-nums}
@@ -3494,6 +3494,7 @@ addEventListener('pointermove',lookMove);addEventListener('pointerup',lookUp);ad
 // Safari (iPhone) no hace caso de user-scalable=no: sin zoom por doble toque ni por pellizco; los pedales usan eventos pointer, que siguen llegando
 {const stop=e=>{if(e.cancelable)e.preventDefault();};
   for(const ev of ['gesturestart','gesturechange','gestureend'])document.addEventListener(ev,stop,{passive:false});
+  document.addEventListener('dblclick',stop,{passive:false});for(const el of $$('.tb'))el.addEventListener('touchstart',stop,{passive:false});
   for(const el of [$('#touch'),canvas])for(const ev of ['touchstart','touchend'])el.addEventListener(ev,stop,{passive:false});
   let lt=0;document.addEventListener('touchend',e=>{const t=performance.now();if(t-lt<350&&!(e.target.closest&&e.target.closest('input,textarea,select')))stop(e);lt=t;},{passive:false});
   // si aun así queda ampliada, vuelve a tamaño normal
