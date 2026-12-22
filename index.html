@@ -466,6 +466,8 @@ body.ctlPrev #lights{display:none!important}
 #touch.on{display:block}
 .tb{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));border-radius:22px;background:rgba(255,255,255,.18);border:2px solid rgba(255,255,255,.55);color:#fff;font-family:"Barlow Condensed";font-weight:800;font-style:italic;font-size:22px;display:grid;place-items:center;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);text-shadow:0 1px 4px rgba(0,0,0,.5);touch-action:none}
 .tb.dn{background:rgba(255,255,255,.45)}
+.arw{width:40px;height:40px;fill:#fff;stroke:#fff;stroke-width:5;stroke-linejoin:round;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5));pointer-events:none}.tb.dn .arw{transform:scale(.92)}
+.arwI{width:1em;height:1em;vertical-align:-.12em;fill:currentColor;stroke:currentColor;stroke-width:5;stroke-linejoin:round}
 #tL{left:max(16px,env(safe-area-inset-left));width:92px;height:92px}
 #tR{left:calc(max(16px,env(safe-area-inset-left)) + 104px);width:92px;height:92px}
 #tG{right:max(16px,env(safe-area-inset-right));width:96px;height:130px;background:rgba(40,200,90,.28)}
@@ -482,7 +484,7 @@ body.ctlPrev #lights{display:none!important}
 </style>
 <div id="touch">
   <div id="pad"><div id="padHint">Desliza para girar</div><div id="knob"></div></div>
-  <div class="tb" id="tL">◀</div><div class="tb" id="tR">▶</div>
+  <div class="tb" id="tL"><svg class="arw" viewBox="0 0 40 40" aria-label="Izquierda"><path d="M27 8 L11 20 L27 32 Z"/></svg></div><div class="tb" id="tR"><svg class="arw" viewBox="0 0 40 40" aria-label="Derecha"><path d="M13 8 L29 20 L13 32 Z"/></svg></div>
   <div class="tb" id="tB">FRENO</div><div class="tb" id="tG">GAS</div>
   <div class="tb" id="tU">+</div><div class="tb" id="tD">−</div>
 </div>
@@ -4571,7 +4573,7 @@ function ctlText(){
       ['Marchas'+(S.gear==='manual'?'':' (cambio manual)'),'E o X sube · Q o Z baja'],['Cámara','C'],['Pausa','P o Esc'],['Boxes (en carrera)','B'],['Neumáticos y daños','T']]
       .map(([a,b])=>`<span>${a}</span><b>${b}</b>`).join('')}</div><p class="chS">Con mando: stick izquierdo para girar, gatillos para gas y freno, RB y LB para las marchas, Y cámara y Start pausa.</p>`;
   const L=[];
-  if(S.ctrl==='buttons')L.push('Mantén pulsado <b>◀</b> o <b>▶</b> para girar.');
+  if(S.ctrl==='buttons')L.push('Mantén pulsado <svg class="arwI" viewBox="0 0 40 40"><path d="M27 8 L11 20 L27 32 Z"/></svg> o <svg class="arwI" viewBox="0 0 40 40"><path d="M13 8 L29 20 L13 32 Z"/></svg> para girar.');
   else if(S.ctrl==='slide')L.push('Desliza el dedo por la mitad izquierda para girar.');
   else L.push('Inclina el móvil como un volante: al pulsar «¡A correr!», como lo tengas cuenta como recto.');
   L.push('Mantén <b>GAS</b> para acelerar y <b>FRENO</b> para frenar.'+(S.gear==='manual'?' <b>+</b> y <b>−</b> cambian de marcha.':''));
