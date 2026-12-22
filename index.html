@@ -708,7 +708,7 @@ function setSun(elev,az,fogHex){
   s2.geometry.dispose();s2.material.dispose();gnd.geometry.dispose();gnd.material.dispose();}
 let cubeRT=null,cubeCam=null;
 function captureEnv(p){
-  if(!cubeRT){cubeRT=new THREE.WebGLCubeRenderTarget(isTouch?128:256,{type:renderer.extensions.has('EXT_color_buffer_float')?THREE.FloatType:THREE.HalfFloatType});cubeCam=new THREE.CubeCamera(.5,13000,cubeRT);}
+  if(!cubeRT){cubeRT=new THREE.WebGLCubeRenderTarget(isTouch?128:256,{type:renderer.extensions.has('EXT_color_buffer_float')&&renderer.extensions.has('OES_texture_float_linear')?THREE.FloatType:THREE.HalfFloatType});/* el iPhone no filtra texturas de 32 bits: la luz del cielo salía negra */cubeCam=new THREE.CubeCamera(.5,13000,cubeRT);}
   // solo cielo, terreno y pista: sin instancias (árboles, coches aparcados) ni sombras, que en un móvil la captura sea instantánea
   const hid=[];for(const o of scene.children)if(o!==trackGroup&&o!==sky&&!o.isLight&&o.visible){o.visible=false;hid.push(o);}
   trackGroup.traverse(o=>{if(o.isInstancedMesh&&o.visible){o.visible=false;hid.push(o);}});
@@ -717,7 +717,8 @@ function captureEnv(p){
   // la luz que llega del cielo, menos azul que el cielo que se ve: si no, el asfalto y todo lo gris salen azulados
   OVC.uSkG.value=1;OVC.uSkS.value=todNow().cap;cubeCam.position.copy(p);cubeCam.update(renderer,scene);if(sd)sd.value=1;OVC.uSkG.value=g0;OVC.uSkS.value=s0;for(const o of hid)o.visible=true;renderer.shadowMap.autoUpdate=au;
   if(envRT)envRT.dispose();envRT=pmrem.fromCubemap(cubeRT.texture);scene.environment=envRT.texture;scene.environmentIntensity=envLevel();}
-let quality=S.qual==='auto'?(isTouch?'media':'alta'):S.qual,rScale=1;renderer.info.autoReset=false;let composer=null,bloomPass=null,aoPass=null;
+const autoStart=()=>isTouch&&devicePixelRatio<2.5?'media':'alta';   // «Auto» empieza en alta en los móviles de pantalla densa; si no aguanta, autoQ la baja
+let quality=S.qual==='auto'?autoStart():S.qual,rScale=1;renderer.info.autoReset=false;let composer=null,bloomPass=null,aoPass=null;
 function buildComposer(){
   if(composer){composer.renderTarget1.dispose();composer.renderTarget2.dispose();if(aoPass)aoPass.dispose();aoPass=null;composer=null;}
   if(quality!=='alta')return;
@@ -742,7 +743,7 @@ const QPR={alta:isTouch?2:1.6,media:1.3,baja:1},RS0=1.35/2;
 const hiT=()=>isTouch&&quality==='alta',startScale=()=>hiT()?clamp(+store.get('rs',RS0)||RS0,RS0,1):1;rScale=startScale();
 function setRenderScale(s){rScale=clamp(s,hiT()?.45:.55,1);renderer.setPixelRatio(Math.min(devicePixelRatio,QPR[quality])*rScale);if(composer)composer.setPixelRatio(renderer.getPixelRatio());resize();}
 function applyQuality(){renderer.setPixelRatio(Math.min(devicePixelRatio,QPR[quality])*rScale);
-  sun.castShadow=quality!=='baja';const ms=quality==='alta'?(isTouch?1536:2048):1024;sun.shadow.mapSize.set(ms,ms);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}
+  sun.castShadow=quality!=='baja';const ms=quality==='alta'?(isTouch?1536:2048):1024;sun.shadow.mapSize.set(ms,ms);sun.shadow.normalBias=ms>1500?.09:.14;if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}
   resize();buildComposer();}
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();if(composer)composer.setSize(w,h);}
 addEventListener('resize',resize);
@@ -1763,7 +1764,7 @@ function wxUpload(T){const N=WX.N,W=WX.W,D=WX.data;let s=0;for(let k=0;k<W.lengt
 const TOD={dia:{sun:0xffe6c6,si:3.75,hs:0xdfe9f6,hg:0x6a6048,hi:.2,turb:2.1,ray:1.3,mie:.0017,mieG:.76,exp:.73,env:.44,il:.04,sky:[.6,1.02,.32,.32],cap:.5,
     r:{si:-.78,hi:3.6,exp:.3,env:.75,fog:0xaab3b8,il:.12}},
   tarde:{sun:0xffa15c,si:3.1,hs:0xffd6ba,hg:0x4f3b2e,hi:.7,turb:4.2,ray:2.4,mie:.0055,mieG:.86,exp:.96,env:.85,elev:6.5,az:258,fog:'#d9a27e',il:.14,sky:[.9,1.05,.18,.1],cap:.85,
-    r:{si:-.78,hi:1.6,exp:-.08,env:-.3,fog:0x7a716c,il:.1}}};
+    r:{si:-.78,hi:1.6,exp:.14,env:.1,fog:0x7a716c,il:.1}}};
 const WX_DEN=.0009;
 const todNow=()=>TOD[curTod()==='tarde'?'tarde':'dia'];
 // reflejo del cielo: lo usan la captura del entorno y wxLook
@@ -4385,7 +4386,7 @@ function renderSettings(){
   $('#sTabs').innerHTML=[['cond','Conducción'],['race','Carrera'],['img','Imagen y sonido']].map(([k,n])=>`<button class="stab${k===sTab?' on':''}" data-t="${k}">${n}</button>`).join('');
   $$('#sTabs .stab').forEach(b=>b.onclick=()=>{sTab=b.dataset.t;renderSettings();});
   $('#sList').innerHTML=G[sTab];$('#sList').scrollTop=0;{const b=$('#sCtl');if(b)b.onclick=()=>ctlHelp('ajustes');}
-  bindSegs($('#sList'),(k,v)=>{if(k==='snd')setSound(v);if(k==='vol')setSound(S.snd);if(k==='qual'){quality=v==='auto'?(isTouch?'media':'alta'):v;rScale=startScale();Object.assign(AQ,{good:0,chk:0,mid:0,ceil:1,fail:0,tried:false,trial:0,lock:false});applyQuality();}if(k==='fps')$('#fpsBox').style.display=v?'':'none';if(k==='line')lineApply();});}
+  bindSegs($('#sList'),(k,v)=>{if(k==='snd')setSound(v);if(k==='vol')setSound(S.snd);if(k==='qual'){quality=v==='auto'?autoStart():v;rScale=startScale();Object.assign(AQ,{good:0,chk:0,mid:0,ceil:1,fail:0,tried:false,trial:0,lock:false});applyQuality();}if(k==='fps')$('#fpsBox').style.display=v?'':'none';if(k==='line')lineApply();});}
 // campeonato
 function chStage(ch){return ch.round>=CAL.length?'Temporada terminada':ch.stage===0?'Clasificación':ch.stage===1?'Carrera 1':'Carrera 2';}
 function openChamp(){CHM='champ';const ch=champ(),done=ch.round>=CAL.length;
