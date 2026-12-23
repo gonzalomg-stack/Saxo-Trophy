@@ -670,8 +670,8 @@ const COLORS=['#e10b17','#f5c400','#1450c8','#f4f4f4','#1b1b1b','#0a8f4a','#ff6a
 const STRIPES=['#111316','#ffffff','#e10b17','#ffd21f','#1450c8','#0a8f4a'];
 const RIMS=['#f2f2f2','#c8cdd2','#2a2c2f','#d4af37'];
 const PTS=[25,18,15,12,10,8,6,4,2,1];
-// dificultad (21-12-2026): fácil = el antiguo normal, normal = el antiguo difícil (ritmo de pole real) y difícil se acerca al límite del coche del juego (DIFFB: parte del camino hasta k=1 en aiDrive)
-const DIFF={facil:.93,normal:1,dificil:1},DIFFB={facil:0,normal:0,dificil:.65};let DIFF_FORCE=null;
+// dificultad (21-12-2026): fácil = el antiguo normal, normal = el antiguo difícil (ritmo de pole real) y difícil se acerca al límite del coche del juego (AIKD en 05_ai.js: parte del camino hasta k=1)
+const DIFF={facil:.93,normal:1,dificil:1};let DIFF_FORCE=null;
 const kOf=(d,diff=S.diff)=>{if(!d.pace)return 1;const kd=DIFF[diff],r=1/d.pace;return clamp(.517/(r*(.49+.517/kd)-.49),.6,1.02);};
 
 const S=Object.assign({diff:'normal',gear:'auto',ctrl:'buttons',laps:3,opp:19,line:true,esc:true,abs:true,tc:true,vib:true,cam:'chase',snd:true,qual:'auto',start:'mid',ghost:'me',champR:2,fps:false,vol:1,form:false,sc:true,pit:'auto',rules:'real',dmg:'real',tyre:'real',wx:'dry',tod:'dia',seat:'medio',cfov:58,blur:'suave',head:'suave'},store.get('set',{}));
@@ -1256,8 +1256,9 @@ function buildTrackData(def){
   T.VPS=VPS;
   {const VF=new Float32Array(N);let v=20;const acc=v=>Math.min(MU*9.81*.62,(PWHEEL*T.pw*.93/Math.max(v,6)-DRAG*v*v-.013*MASS*9.81)/MASS);
     for(let it=0;it<2;it++)for(let i=0;i<N;i++){v=Math.min(VPS[i],Math.sqrt(v*v+2*acc(v)*ds));VF[i]=v;}T.VFS=VF;}
-  // trazada de carrera de la IA: curvatura mínima (fuera-dentro-fuera), también la de la goma y la trazada seca con lluvia (la línea de ayuda sigue la de antes, T.RS)
-  const RLW=window.__RLW??.95;T.RL=window.__RLOLD?T.RS:window.__RLNOPIN?smooth(raceLine(T,w2-RLW),2):raceLineB(T,w2-RLW,MU);
+  // trazada de carrera de la IA, de la goma y de la zona seca con lluvia: la misma trazada de piloto que ve el jugador (23-12-2026, Gon: «mi trazada es
+  // distinta a la suya»). Si no hay una calculada para el circuito, la de curvatura mínima de antes (window.__AIRL la fuerza, para pruebas)
+  const RLW=window.__RLW??.95;T.RL=(window.__AIRL?null:drvLine(T))||raceLineB(T,w2-RLW,MU);
   const pl=window.__RLOLD?null:linePlan(T,T.RL,MU,2);
   if(pl){T.KL=pl.KL;T.DL=pl.DL;T.VP=pl.VP;T.VF=pl.VF;T.lapEst=pl.lap;}
   else{T.KL=KS;T.DL=new Float32Array(N).fill(ds);T.VP=VPS;T.VF=T.VFS;let lt=0;for(let i=0;i<N;i++)lt+=ds/T.VF[i];T.lapEst=lt;}
@@ -2749,14 +2750,17 @@ function traits(d){let h=7;for(const ch of (d.id||'')+(d.name||''))h=(Math.imul(
   return {brk:clamp(.4+pn*.5+(r()-.5)*.5,0,1),cons:clamp(.905+.07*pn-.05*r(),.85,.985),agg:clamp(.3+.55*r()+.15*pn,0,1),def:clamp(.25+.65*r(),0,1)};}
 const AIS={err:0,pass:0};
 const AIST=Object.assign({u0:10,kw:1.2,b0:.06,kb:6,e0:.25,ke:1.5,bmin:.3},window.__AIST||{});   // estabilidad de la IA (ver aiDrive)
-const LWC={back:6,ahead:22,lat:4.5,vlat:1.4,up:.6};   // cuándo se pasa a la trazada de grupo (ver aiDrive)   // estadísticas (para pruebas)
+const LWC=Object.assign({back:6,ahead:22,lat:4.5,vlat:1.4,up:.6,cal:0,l1:0,l1b:.6,g:.6,in:0},window.__LWC||{});   // cuándo se pasa a la trazada de grupo (ver aiDrive)   // estadísticas (para pruebas)
 // ritmo de la IA por circuito (fase 4): con la trazada nueva el coche de la IA llega al límite del coche del juego, que en curva es algo más rápido
 // que un Saxo de verdad; este factor deja la mejor vuelta en difícil en la pole real (Jarama ~2:03,5; Navarra 2:22,5; Cheste 2:05,6).
 // MotorLand y Monteblanco no tienen tiempos publicados: la media de los otros. Solo afecta a la IA (el coche del jugador no cambia).
-const AIK={jarama:.86,navarra:.873,cheste:.936,motorland:.89,monteblanco:.89};
+// (recalculado el 23-12-2026 con la trazada de piloto, tools/pruebas/cal.js: los tiempos de fácil, normal y difícil son los mismos que antes)
+const AIK={jarama:0.8299,navarra:0.8548,cheste:0.8987,motorland:0.8609,monteblanco:0.8429};
 // con ese factor la diferencia entre fácil, normal y difícil (y entre pilotos) se abría (Jarama: normal +4,8 % en vez de +3,2 %);
 // se estrecha en la misma proporción para que quede como antes
-const AIKS={jarama:.72,navarra:.9,cheste:.88,motorland:.85,monteblanco:.85};
+const AIKS={jarama:0.65,navarra:0.835,cheste:0.988,motorland:0.719,monteblanco:0.761};
+// difícil: parte del camino entre el ritmo de pole real y el límite del coche, por circuito
+const AIKD={jarama:0.516,navarra:0.508,cheste:0.298,motorland:0.394,monteblanco:0.388};
 // --- salida (23-12-2026, Gon: «los coches se van todos a la derecha o a la izquierda») ---
 // Antes el carril de cada uno se calculaba respecto a la trazada de carrera, pero la 1.ª vuelta sigue la de grupo: al apagarse el semáforo
 // todos daban un volantazo hacia el mismo lado. Ahora cada coche sale recto por su carril (c.lane, metros desde el eje), unos arrancan mejor que
@@ -2780,7 +2784,7 @@ function launchLane(c,T,dt,cars,lim){const ds=T.ds,N=T.N,u=Math.max(0,c.u);c.lan
     else if(Math.random()<.12){const L=clamp(c.lane+(Math.random()-.5)*.9,-lim+.1,lim-.1);if(clear(L)||Math.abs(L-c.lane)<.3)c.lane=L;}}   // nadie va clavado en una fila
   const vl=Math.min(2.1,u*.11)*dt;c.laneOff+=clamp(c.lane-c.laneOff,-vl,vl);return c.laneOff;}
 function aiDrive(c,T,dt,cars,k){
-  {const id=T.def&&T.def.id,lv=DIFF_FORCE??(R.mode==='demo'?'normal':S.diff),b=window.__DIFB??DIFFB[lv]??0,a=AIK[id]??1;k=(window.__AIKALL??(a+(1-a)*b))*(1-(1-k)*(window.__AIKSALL??AIKS[id]??1));}
+  {const id=T.def&&T.def.id,lv=DIFF_FORCE??(R.mode==='demo'?'normal':S.diff),b=window.__DIFB??(lv==='dificil'?AIKD[id]??.45:0),a=AIK[id]??1;k=(window.__AIKALL??(a+(1-a)*b))*(1-(1-k)*(window.__AIKSALL??AIKS[id]??1));}
   if(c.ty||c.dmg)k*=Math.sqrt((c.ty?c.tyG:1)*(c.dmg?dmgGrip(c):1));
   if(WX.on&&!c.noWx)k*=Math.sqrt(WX.ahead[c.idx]);   // lluvia: más despacio donde la trazada está mojada   // menos agarre (neumáticos o daños): curvas más lentas
   const N=T.N,u=c.u,ds=T.ds,lim=T.w2-.75;if(!c.tr)c.tr=traits(c.drv);const tr=c.tr;
@@ -2805,9 +2809,11 @@ function aiDrive(c,T,dt,cars,k){
     if(Math.abs(dm)<4.6&&Math.abs(lo)<2.7)push+=(lo>0?-1:1)*(2.7-Math.abs(lo));
     if(Math.abs(dm)<6&&Math.abs(lo)>=1&&Math.abs(lo)<3.8){if(lo>0){if(o.off-2.5<rR){rR=o.off-2.5;nbR=o;nbRd=dm;}}else if(o.off+2.5>rL){rL=o.off+2.5;nbL=o;nbLd=dm;}}}
   // ¿trazada de carrera o de grupo? En carrera: de grupo toda la 1.ª vuelta, con coche de seguridad o formación, y mientras haya alguien al lado
-  // o muy cerca delante; al quedar libre vuelve poco a poco a la de carrera. El cambio de trazada nunca mueve el coche de lado a más de ~1,4 m/s.
-  if(c.lwFix==null){let tg=1;if(R.mode==='race'&&cars.length>1){if(c.fprog<N||R.state!=='run'||SCS.on)tg=0;
-      else for(const o of cars){if(o===c||o.pitRun)continue;let dp=o.fprog-c.fprog;if(dp<-N/2)dp+=N;if(dp>N/2)dp-=N;const dm=dp*ds;if(dm>-(LWC.back)&&dm<LWC.ahead&&Math.abs(o.off-c.off)<LWC.lat){tg=0;break;}}}
+  // o muy cerca delante; al quedar libre vuelve poco a poco a la de carrera. Desde el 23-12-2026 «de grupo» es el 60 % del camino hacia la de carrera
+  // (LWC.g; en la 1.ª vuelta, LWC.l1b a partir del 30 %; antes de eso y con coche de seguridad, la cerrada): así van por donde marca la línea del jugador.
+  // El cambio de trazada nunca mueve el coche de lado a más de ~1,4 m/s.
+  if(c.lwFix==null){let tg=1;if(R.mode==='race'&&cars.length>1){if(R.state!=='run'||SCS.on)tg=LWC.cal;else if(c.fprog<N)tg=c.fprog<N*.3?LWC.l1:LWC.l1b;
+      else for(const o of cars){if(o===c||o.pitRun)continue;let dp=o.fprog-c.fprog;if(dp<-N/2)dp+=N;if(dp>N/2)dp-=N;const dm=dp*ds;const lo=Math.abs(o.off-c.off);if(dm>-(LWC.back)&&dm<LWC.ahead&&lo<LWC.lat&&(lo>LWC.in||LWC.in<=0)){tg=Math.min(tg,LWC.g);break;}}}
     c.lwT=tg;const i2=(c.idx+Math.round((7+Math.abs(u)*.36)/ds))%N,dd=Math.max(.6,Math.abs(T.RL[i2]-RS[i2])),rate=LWC.vlat*dt/dd*(tg>c.lw?LWC.up:1);
     c.lw=c.lw+clamp(tg-c.lw,-rate,rate);}
   if(c.fprog<N*.15&&R.mode==='race')k*=.99;   // primera curva: un poco de prudencia (antes un 2,5 % más lenta en todo el primer tercio de la vuelta)
