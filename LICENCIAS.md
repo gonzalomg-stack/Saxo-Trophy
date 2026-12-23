@@ -24,4 +24,6 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+Las personas de los boxes (cuerpos, ropa, piel y ojos) salen de MakeHuman (http://www.makehumancommunity.org), de dominio público (CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/).
+
 El juego usa three.js (https://threejs.org), también con licencia MIT.
