@@ -1399,6 +1399,12 @@ function buildTrackScene(T){
   for(const sd of [-1,1]){const BB=sd<0?T.BL:T.BR,GG=sd<0?T.GL:T.GR,u0=sd<0?0:1,u1=sd<0?1:0,ya=sd<0?(i=>H[i]-.1):(i=>H[i]+.9),yb=sd<0?(i=>H[i]+.9):(i=>H[i]-.1);
     const ka=k=>GG[k]<=1.5;ka.quad=k=>(ka(k)||ka((k+1)%N))&&!(T.wallJump&&T.wallJump(k,sd))&&!(T.pit&&sd===T.pit.side&&pitConc(T,k));
     ribbon(T,i=>sd*BB[i],i=>sd*BB[i],ya,yb,4,ka,am,u0,u1).castShadow=true;
+    const nearC=k=>{for(let q=0;q<5;q++)if(pitConc(T,(k-q+N)%N))return true;return false;};
+    // salida de boxes sin muro: la bionda se cierra hacia el cebreado y baja hasta el suelo, como las de verdad
+    if(T.pit&&sd===T.pit.side)for(let k=0;k<N;k++){const k1=(k+1)%N;if(!T.wallJump(k,sd)||BB[k1]<BB[k]||GG[k]>1.5||nearC(k)||isNaN(T.PG[k1]))continue;
+      const n=Math.max(2,Math.round(7/T.ds)),P=[],U=[],I=[];let o=BB[k];
+      for(let q=0;q<=n;q++){const i=(k+q)%N,t=q/n,pg=T.PG[i];if(q)o=lerp(o,w2+(isNaN(pg)?.6:Math.max(.5,pg/2)),.5);const x=T.X[i]+T.RX[i]*sd*o,z=T.Z[i]+T.RZ[i]*sd*o,y=H[i]-.92*t*(.4+.6*t),v=(k+q)*T.ds/4;P.push(x,y-.1,z,x,y+.9,z);U.push(0,v,1,v);if(q){const a=q*2-2;I.push(a,a+1,a+2,a+1,a+3,a+2);}}
+      const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.setIndex(I);g.computeVertexNormals();const m=new THREE.Mesh(g,am);m.castShadow=m.receiveShadow=true;trackGroup.add(m);}
     tyreWall(T,sd,BB,GG,TYS);
     const fz=k=>(GG[k]>3||(Math.min(k,N-k)<130&&sd===-pl))&&!(T.pit&&sd===T.pit.side&&T.PG[k]>-8.9);
     ribbon(T,i=>sd*(BB[i]+2),i=>sd*(BB[i]+2),sd<0?(i=>H[i]):(i=>H[i]+3.8),sd<0?(i=>H[i]+3.8):(i=>H[i]),4,fz,FM,u0,u1).renderOrder=-.5;}
@@ -5778,7 +5784,7 @@ function pitDress(T){const p=T.pit,sd=p.side,n=p.P.length,R=rng(T.N*7+91),A=PB()
       for(const [c,d] of [['#c8202a',1.35],['#e9e8e3',2.25],['#c8202a',3.15]]){const F=pitFrame(p,p.S[k]-d);if(isNaN(F.g)||F.g<.95)break;const zz=o(-PIT_HW-F.g/2);A.M=pitM(F);pbBox(A,0,.16,zz,.86,.32,.62,c);for(const e of [-.43,.43])pbWedge(A,0,e,zz,.40,.86,.86,c);pbBox(A,0,.40,zz,.84,.16,.50,c);last=[d,A.M,zz];}
       // delante de las barreras (o del muro, si no caben): flecha y pilas de neumáticos, siempre dentro del cebreado
       const d0=last?last[0]+.45:.92,L=last||[0,M,z];pqSign(Q,last?L[1]:M,last?-.46:-.94,.52,L[2],.40,.62,'chev');for(const dd of [.36,.98]){const F=pitFrame(p,p.S[k]-d0-dd);if(isNaN(F.g)||F.g<.80)break;A.M=pitM(F);for(const y of [.1,.29,.48,.67])pbTyre(A,0,y,o(-PIT_HW-F.g/2));}A.M=M;}
-    else if(pitConc(T,p.I[Math.max(0,k-3)]))pbWedge(A,0,2.6,z,.5,.96,.10,'#aeaca4');else{pbWedge(A,-.2,3.4,z,.10,.78,.04,'#8b9198');pbBox(A,-.2,.40,z,.14,.80,.14,'#6b7077');}   // donde no hay muro, la bionda baja hasta el suelo
+    else if(p.S[k]-p.B<16){A.M=pitM(pitFrame(p,p.B));pbWedge(A,.14,Math.max(2.4,Math.min(4.2,p.S[k]-p.B+.6)),o(-PIT_HW-.36),.30,.95,.06,'#c3c4c0');A.M=M;}   // donde no hay muro, la bionda baja hasta el suelo (02_circuit)
     
     if(start)for(let c=1;c<=5;c++){const F=pitFrame(p,p.S[k]-6-c*4.2),MM=pitM(F);A.M=MM;const zz=o(-PIT_HW-Math.max(.12,(isNaN(F.g)?1:F.g)/2));pbBox(A,0,.02,zz,.34,.04,.34,'#1f2226');pbTube(A,[0,.03,zz],[0,.3,zz],.12,.08,'#ec5a13',0,8);pbTube(A,[0,.3,zz],[0,.44,zz],.08,.055,'#f3f3f0',0,8);pbTube(A,[0,.44,zz],[0,.62,zz],.055,.02,'#ec5a13',0,8,true);}}
   // cebreado entre la pista y el pit lane hasta donde empieza el muro
