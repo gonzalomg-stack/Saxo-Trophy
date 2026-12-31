@@ -199,6 +199,12 @@ input[type=text],input[type=number]{font:inherit;font-size:16px;font-weight:700;
 <div class="gview" id="gView"><button data-v="frente">Frente</button><button data-v="lado">Lado</button><button data-v="detras">Detrás</button><button data-v="techo">Techo</button></div>
 </section>
 
+<style>
+.realb{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;min-height:52px;padding:8px 14px;border-radius:12px;background:#f1f2f4;text-align:left}
+.realb span{display:grid;gap:1px;min-width:0}.realb b{font-size:17px;line-height:1.15}.realb small{font-size:13.5px;line-height:1.25;color:var(--mute);font-weight:600}
+.realb i{flex:0 0 auto;width:50px;height:30px;border-radius:15px;background:#c3c8ce;position:relative;transition:background .15s}.realb i::after{content:'';position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .15s}
+.realb.on{background:#fff;box-shadow:inset 0 0 0 2px var(--red)}.realb.on i{background:var(--red)}.realb.on i::after{transform:translateX(20px)}
+</style>
 <section id="settings" class="screen"><div class="panel">
   <div class="row shead"><h2>Ajustes</h2><div class="seg" id="sTabs"></div><button class="back" data-go="home">Listo</button></div>
   <div id="sList"></div>
@@ -619,6 +625,13 @@ function migrateTrackRecords(){for(const [id,v] of Object.entries(TRK_VER)){cons
   if(cur!==null||id==='navarra'||id==='cheste'||id==='monteblanco'){for(const k of ['best_','bestd_','secs_','ghost_']){const val=store.get(k+id,null);if(val!=null){if(k!=='ghost_')store.set('old_'+k+id,val);store.del(k+id);}}}
   store.set('trkv_'+id,v);}}
 migrateTrackRecords();
+// Versión de la conducción (31-12-2026, plan de realismo): el coche agarra como el de verdad y las vueltas son 6–10 s más lentas. Los récords, sectores y fantasmas
+// hechos con el coche de antes se guardan aparte (antes_*), porque ya no se podrían batir; los retos viejos se pasan al tiempo equivalente (PHY_K: vuelta perfecta de ahora / la de antes).
+const PHY_VER='real2',PHY_K={jarama:1.079,navarra:1.075,cheste:1.056,motorland:1.062,monteblanco:1.073};
+function migratePhysics(){if(store.get('phyv',null)===PHY_VER)return;let n=0;for(const id of Object.keys(TRK_VER))for(const k of ['best_','bestd_','secs_','ghost_']){const v=store.get(k+id,null);if(v==null)continue;if(store.get('antes_'+k+id,null)==null)store.set('antes_'+k+id,v);store.del(k+id);if(k==='best_')n++;}
+  const L=store.get('retos',null);if(Array.isArray(L)&&L.length)store.set('retos',L.map(e=>{if(e.eq)return e;const lt=e.lt*(PHY_K[e.track]||1.065);return {...e,lt,eq:1,best:null,id:e.track+'|'+e.name+'|'+Math.round(lt*1000)+'|'+(e.g?'g':'t')};}));
+  store.set('phyv',PHY_VER);if(n)store.set('phyAviso',1);}
+migratePhysics();
 function rng(seed){let s=(seed>>>0)||1;return()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296;};}
 const fmt=t=>{if(t==null||!isFinite(t))return '—';const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(3).replace('.',',');};
 // decimales con coma en todo lo que se ve (tiempos, diferencias, km, bar): el juego está en español
@@ -674,6 +687,7 @@ const COLORS=['#e10b17','#f5c400','#1450c8','#f4f4f4','#1b1b1b','#0a8f4a','#ff6a
 const STRIPES=['#111316','#ffffff','#e10b17','#ffd21f','#1450c8','#0a8f4a'];
 const RIMS=['#f2f2f2','#c8cdd2','#2a2c2f','#d4af37'];
 const PTS=[25,18,15,12,10,8,6,4,2,1];
+// (desde el 31-12-2026 los tiempos de cada nivel se miden desde la vuelta perfecta, que ya es la pole real: ver AIK en 05_ai.js)
 // dificultad (21-12-2026): fácil = el antiguo normal, normal = el antiguo difícil (ritmo de pole real) y difícil se acerca al límite del coche del juego (AIKD en 05_ai.js: parte del camino hasta k=1)
 const DIFF={facil:.93,normal:1,dificil:1};let DIFF_FORCE=null;
 const kOf=(d,diff=S.diff)=>{if(!d.pace)return 1;const kd=DIFF[diff],r=1/d.pace;return clamp(.517/(r*(.49+.517/kd)-.49),.6,1.02);};
@@ -1224,24 +1238,24 @@ TEX.carAO=ctex(256,128,(g,w,h)=>{g.clearRect(0,0,w,h);const X=x=>(x/4.3+.5)*w,Y=
   if('filter' in g)g.filter='none';D(-1.62,-.62,1.62,.62,.95,.34);for(const [x,z] of [[1.14,-.7],[1.14,.7],[-1.24,-.7],[-1.24,.7]])D(x-.2,z-.08,x+.2,z+.08,.9,.14);g.restore();},false);
 TEX.carAO.wrapS=TEX.carAO.wrapT=THREE.ClampToEdgeWrapping;
 // ================= trazada de piloto (línea de ayuda discontinua) =================
-// Calculada aparte (tools/trazada/opt.c): la línea de menor tiempo por vuelta con los límites reales del Saxo del juego (1,3 g en curva y en
-// frenada, 116 CV), pidiendo frenar casi recto y sin volantazos. Sale lo que hace un piloto: frenada por fuera, giro, vértice (tardío si después
+// Calculada aparte (tools/trazada/opt.c): la línea de menor tiempo por vuelta con los límites del Saxo del juego (desde el 31-12-2026: 1,15 g en curva,
+// 1 g en frenada, 116 CV y sin autoblocante), pidiendo frenar casi recto y sin volantazos. Sale lo que hace un piloto: frenada por fuera, giro, vértice (tardío si después
 // hay recta), salida abierta y, en curvas enlazadas, sacrificar la primera por la segunda. Aquí va la posición lateral cada 4 m, en pasos de 6 cm.
-const DRVL=/*DRVL*/{"jarama":"x8fIyMjIyMjIyMjIyMjIyMjJycnJycnJycnJycnJycnJysrKysrKysrKysrKy8vLy8vLy8vLy8vLy8vLy8vLy8vMzMzMzMzMzMzMzMzMzMzMzMzNzc3Nzc3Nzc3NzczMy8vLysrKy8vLzMzNzs7Ozs7NzMrIxcK/vLm3tbOxr62sq6uqqqqrq6ytrq+wsrS1vMja8QoiNUNMUFNUVVZWVE9KRD01Kx0O/e3dz8K4sKyqqqusrK2sq6uqqqqqqqqqqqqqqqurrK2ur7Cys7S1t7i6u7y9v8DBw8XHy9HY4u37CRgmMjxES1FVVlRQSkE3Kx4RBPjt5NzW0c7Nzc7Q09XY2dnY19XT0c7LycbDwby4tLCsqqqqqqusrrPAzNbe4+Ti3NPJvrStqqy0wtbuBRknMDQzLSMWCP318vHv7+7v7vIBFi1ATFNWVlNPST4rEfXcyLivqqqtsba7wMXKztPX3ODk6e3y9vsABQkOFBkeIyYnJiIbEgf67N3OwrixrKqqrK+ytrvBydPe6/kHEx4mLDAzNDMyMS8tKyopKCcnJiYmJycoKSkqKywtLjAxMzQ1Njc3ODg4ODg4Nzc2NTU0MzIxMC8tLCopJyUjIR8dGxoaGx0gJSw0O0JHS05RU1VWVlVUU1JPTElGQj03MCgfFg0F/fXt5t7WzsbAurWyr66urq+urq2tra2sq6qqrK6yuMDL1+XzARIjMDg+REpQVVZVVFJRUVJUVVZVVFFNSUQ9NCsiGRAH/vPp3dHGvLWvrKqrrrO6w87Z5fH8BhAaJC01PEJGSk1PUVNUVVZWVlVVVlZWVlZWVlZVVVRUVFRTU1JSUVFRUlJSUVFRUVFRUVFSU1RVVVZWVVNQTEdAOC8kGQz/8eTYzsO7tK+sq6qrrrG3vsjS3en2Ag8aJC00Oj9DRkhKTE1PUVNVVlZUUk5JRDwyJRUD79zNwru2sa6rqqywucbZ7wYbLDtGT1VWVVJLQjYnFgTz5NjPyMO/vr7Aw8bJzM7P0NDQz83MysjGxMLAvry6uLa0srCurauqqqusra6vsbK0t77I1ODp7u3p497c3eLs+QkbLDpFTVJVVlNOQzIdBe7Zx7qxq6qqra+xsrO0tbW2tra3t7i4ubm5urq6urq6urq7vL/Ey9Tf7PoJFyQuOEBHTVFUVlZWVlRRTEQ6LSASBPfr4NjRzMjGxMTDxMTExcXFxcXFxsbGxsbFxcbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGxsbGx8fHx8fHx8fHx8fHx8c=","navarra":"1dXW19fY2Nna2tvb3N3d3t7f4ODh4eLj4+Pk5eXm5ufo6Onp6uvr7Ozt7u7v8PDx8fLy8/T09fX29/f4+Pn6+vv8/P39/v7/AAABAgIDBAQFBQYHBwgJCQoLCwwMDQ4ODxAQERESEhMUFBUWFxcYGBkZGhoaGxsbHBwdHh8iJSowNz5GTVJVVlVRTUdANy0hFQj77+TZ0MjAurSwrKqqq66yt7zCx83U2uHo7/b9BA0YJC46RlBWVU0+KRH44s/Ata6qqqqqq6usq626zuoNLkZSVlRMPywT+N/Ku7CrqquusbS3ur3AwsXIys3P0dTW2dve4OPm5+jm49zTyL20raqrrrW9yNPf6/cBChEWGRoaGhkYFxYVFBQTExISERERERAQEBAPDw8PDw8ODg4ODg4ODg0NDQ0NDQ4ODQ0NDAsJBgL99u7l3NPJwLm0r6yqq62xtbq9wcTHys3OzcvJx8bHy9HY4Onz/AYPFh0iJikqKiglIBoUDQb+9ezi2M7FvLSuq6qtsLO1t7i6vMDEytDW3eTq8Pf+Bw8WHSUtNT5GTFJVVlVST0tHRUJAPjw4MishFwsA9evh187Fvrm2s7Gwr66trKurqqqqq6qss8HV7wslO0pTVlNMPy0V/OTQwLWuq6qrra+xsrO0tba3uLi5ubq6u7y8vL29vb2+vr6+v7+/v7+/v7+/v8DAv7+/v8DAwL+/v7+/v7++vr6+vb29vLy8vLy8vLu7u7q6ubm5uLi3t7e2trW1tLOysrGxsbCwr66tra2traysrKurq6uqqqqqqqutt8fe+hcxRFBVVVFGNyMN9+PRw7ixrKuqrLK5w8zW3+bs8fX6/wcQGyYwOkNLUVRWVlZWVVNSUE5LSUdGRkdHSElJSUpKSUlJSEhHRkVDQUA/Pj4+Pj9AQEFCQ0RERUZGR0hJSktMTE1NTk9QUFFRUlNTU1NUU1NSUVBOTEpIR0ZFSEdBNB8H7tnKv7iyrquqrbO8xtHd6fYBDRgjLTdCSlFVVlZVVVVWVlZUUk5JQjoxJxsO//Hi1Me8tK6rqqywuMHM2eb0AhEhMT5JUVVWU05GPDAkGAwA9OfYyr+4tLKwrauqq66zucHL1uPw/QoWISszO0JHTFBTVVZVUk5IQDUpHA4A8eTYz8jCvru5trWzsa+urayrqqqqs8Td+xozRE9VVlJINyAF69TDtq6qqqyws7i7v8LFyMzP09bZ3eDj5unt8PP2+v0ABAcLDhIWGR0hJSgrLCwpJB0UCfzu39HDuLCrqqywtr3FzNPZ3uHj4+Lf29fTzsrGwr+8ure1s7Kwr66tq6uqqqutuc7sDSk9S1NWU0o7JQrv2MW3rquqq6ytrq+wsbGys7O0tba2t7i5urq7vLy9vr6/wMDBwsLDw8TFxcbHx8jJycrLy8zNzc7Pz9DQ0dLS0tPT1A==","cheste":"VVVVVVVVVVVVVVVVVVVWVlZWVlVVVVVVVlVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVZWVlZWVlZWVlZVU05IPzUpHA7/8ePWy8C4sq6rqquusrnCzNfj8QAPHSo1P0dNUVRWVlVTUU9NS0pJSUlJSUlJSUpKSkpKSktLS0xMTE1NTk5OT09QUVJTU1NUVFVWVlZWVlVVVVRTU1JRT05MSkhGQTYmFAHv39DDuLCrqqyxuMPQ4PIFGCs6Rk9VVlZUUlFQUE9QUFFSVFZWVlNORjwvIA765dHAs6yqrbXAy9Xe5Ofp6ebh29PKwrq1sbCvr66urq6ura2vtb7M3vMJIDRET1VVUEU1IQrx28q8s6yqqqytrq6sq6qrr7S7w8rR19/p9QENGSMtNj1FS1BUVlZTT0tGQTowJBUF9eXWyb61r6uqq66zusLJ0dng5+70+wIIDxUcIikvNjxCSE1QU1VVVlZWVlZWVU9GOSkU/+nXycC7ube1sayqq7C5xtbo+w4fLzxHT1RWVlNQTEhEQT05NTIvLCkmIyAcGRYUEQ4LCAUC//z59vTx7+zp5uTh39zZ19TS0M3LyMbEwb+9u7m3trSzsrGwrq2sqqqssLjCzNfi7Pb/CRMcJi84QEdNUVRWVlVVVFNTUlJRUVBQUFBPTUc/NSsiHBYRCQD16+Lb1c/Iwry4tLCuq6qrrrS8xM/c7P4RIzI/SE9UVlZTUExHQj46NTEsJiAYDwT259jLv7awq6qrsLe+xs3U2Nzf4eTm6e7z+wQPGyg0P0lQVVZVUEpCOS0iFwwB9uvf1Mi9sq2ssLfBztvo9gYVJTNASVBUVlZWVFFMRDkrGgfz4M/Bt7CrqqqsrrCxsbGxsbGxsLCwr6+vr66traysrKurq6qqqqqqqqqqqqqqqqqqq6urq6urq6urq6uqqqqrsLfBzt/xBx0zRlJWU0k4JA/76dnLwLewrKqqqqyusrW4uLazsK2rqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqusrq+vrqyrqqqsr7K3vMHGy9HY3+bt9Pn+AQQGCAoNEhgfJSsvMTIyMTI0OD1DSVBVVFVWVVZQRDMgC/fl1ce6sKurssHX8QshNEJMUlZWVVJQT05NTU1NTk5OTk1NTU1NTU1NTk1NTU1NTUxMTExNTlBSVFVWVlZWVlZWVlZWVVVVVVVVVVVVVVVVVVVVVVVVVVZWVlZWVlZWVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVZWVlZWVlVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUVFRUVFRUVFRUVVU=","motorland":"VldYWVpaW1xdXV5fX2BhYWJjY2RkZWZmZmdnaGhpamprbGxtbW1ubm5vb29vb25ubWxraWhmZF1TRDAX+dm7pJeSkpikuNTyDiY6S1liam5vbmxraWhnZmZmZWRjYmFhYWNkZ2lsbm9ubWplYFpVUU9NSkhFQ0A9OTQvKSMeGhgVEg4KBQD79/Hs5uHb1c7Iwru1r6mjnpuZmJmcoKeuuMPP3e3+DyEyQk9aY2ltb29ua2hjXVZNQTQnGQv97uHUysG5s66qqKioqquusbO2ubu+wMPFx8nLztDT1dja3d/i5Obn6Ofm497Z0snBt6+oo5+cmZeWlZaaoKizvszc7PsJFR8nLTI3PEBFSU1QU1JNQzQhCvLcybqtpJyWkpGTmaS0x9zyCSE2SVdiam5vbm1ramlqamtsbG1ubm5vb29vbm5vb29rZV5WT0pFQkA/Pj49PDo3Mi0nIBgOBPjr39XNxsC6tbGtrKyrqqmnpKCblpGRk5mjscPZ8w8pP1BeZ21vbWhdTTgiCvPdybiqn5eSkZGTlZiam5ycnJybm5uampqamZmZmJiYmJeXl5eWlpaWlZWVlZSUlJOTk5KSkpKRkZGRkZKSk5SWl5mboau4yd72Dyg9T1xmbG9uaWFWSj4yJhcI9+bWxreqoJmUkZKXoa6/0+sFHzZJWGNrbm9uamRdVU1FPjg0MTAyNTk9QUVHSElIR0VBPDYvJx8WDQT78ejf1cvCubKrpqGem5mWlJOTkpKRkZGSlJaZnKCmrbW+ydXi8P4MGiYyPEVMUlZZWlpYVE9JQToxKSAYEAf/9+/n39fQycO9t7Kuqqajn5yamJaVk5KSkpGRkZGRkpKSkZGSkpOUlpmcn6Kmqq6yt77Fztji6/X/CRQfKjQ+R1BXXWJmamxtbm9vbm1raWdlZGNiYmJhYWBgX19fXltWTUIzIg302r+nmJKTnKzB2vQOJThJVmBobW5vbGdgWVFJQTo0MC4vMTY8Q0pRV11jaGttbm9vbmxpZF5WSz8yJBUG9+fZy7+0q6SemZaUk5KSkpGRkZGRkZKSk5WXmZyeoqWorLbAytXi9QslP1VlbW9rYlZIOzErKSsvMjQ2NzYvIg7228GqmpKSmq7M7w4pPlBcZmxvb21samlpaGhoZ2dnaGhoaGhoaGhoaGhoaWlpaWlpaWlpaWlpaWlqampqampqampqampra2tra2tra2tra2tsbGxsbGxra2tra2tra2tra2tra2tsbGxtbW1ub29vbm1samdlYl9cWFVRTUlEPzs2MCslHxgRB/PTr5aRk6K61Oj4DChGXmxvalo+G/ncxbKkmpSRkZSao6+7yNXi7/wJFiMvPEhUXmZrbm9uamVfV1BIQDgwKCAZEQkA+PDn39jQyMC4r6adlpKRlJqhpquusbS2t7m7vcDCxcjLzdDT1tnc3+Ll6Ovu8fT2+vz/AgUICw0QEhUXGhwfISQmKSstLzE0Njk7PkBCREZJS05QU1VYWlxeX2FjZGVmZ2hpamprbGxtbm5vb29ubm1ra2VSMQTYuqqhnZ6ltdP8JEJYZm1vb21sa2lpZ2doa25vbmlgUT0mEgHz6eLe29nY19bV09HPzszKycfGxMLAv728u7m4t7a0sq+rpZ+ZlJGSlZylr7nEz9vn8foBBgoMDQ0ODg8PDw8PDxARERITExQVFRYXGBgZGhscHR4fICAhIiMkJiYnKCkqKywtLi8wMTI0NDU2Nzk6Ozw8PT9AQUJDREVGR0hJSktMTU5PUFFRUlNUVQ==","monteblanco":"sLCxsbGxsbGxsbGxsbGxsbGxsrKysrKysrKzsrKysrKysrKysrKysrKysrKysbGxsbGxsbGxsbGxsbGxsLCwsLCwsLCwsLCwsK+vr6+vr6+vr6+vr66urq6urq6urq6tra2tra2tra2trKysrKysrKurq6qqqqqqqqqqqqqrq6ytrq+wsrS3ur7Cx8vQ1Nrm+RIrQVBVVU9EMhj638m6sKuqrLS8ydnr/xMmNUJLUVVWVlZWVlZWVlZWVlZVVFRUVFVWVlVTTkpFPzozLichHBYN/OjTwLOsqquwtsDM2OLp6efo7PYFFys9S1NWU0o7JxD34M6/ta2qqquwtr3Ey9HY3uTq8Pb7AQUKDxQaIis2QUxTVlVRS0ZCPz4/QEFCQ0RFRkdHR0dHSEhJSUlJSkpKSkpLS0tLS0xMTExMTU1OTk5PT1BQUVFSUlNTVFRVVVVVVlZWVlVVVFNRUFBHNx3928Cwq623yOD6FSw/S1NWVlRTUVBPT1BQUlNVVlZSTEM2JxT/6dTDtq6rq7C6yt3yBRgoNUFKUFRWVlVTUU9OTU5PUFBRUlNUVVVVVlZWVlZWVlZWVlZWVlZVVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZVVFJPTEhDPTcwKCAXDgT78eje1s7Hwbu3tLKwrq2sq6urqqqqqqusra20wtn2GDVJU1ZVUU1HQTcqGQTu2sm7sqyqq7C1vMTL0tng5u30+gEHDhUbIikwNz5FTFFVVlZTTkhCOzUvKSMZDPzp1cKyqquywNPm9QIMFh8rOkhRVVVSTUc/MiIP+ubTw7iwqqqrrrCysrKysbGwsK+vr66urq2trKysq6urqqqqq66wtLi8vsXU6QQdMT9IT1NWVlNNRDgmEfnhzb2yq6qqraysq6qqqqqqqqqqqqqqqqqqqqqqq62ws7e8wsjP19/n8PkDDRgjLjhCSlBUVlZUUk9MSUdEQT89Ojc1LyEK7dG8r6qstsjg+xQqO0hRVVZUTUU3JxUE8+PWysG5tLCuq6qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq6urqqqqqqqqqqqrrrO6xNDe7gASIi86QUVISUlJSUtOU1ZVTkIvGQLt2sq+ta+rqqqtsbfAytbi7/sIFSEtN0BITVBSU1RVVVZWVlZVVVRUTUIzHwnz38/Bta2qrbfH2/ACEh0lKSomIBsXFhofJCozPEVLT1FRUlRVVlRQS0Q8MykdEAT4697Rxru0r6uqq62vsLKysrKysbCvr66trayrq6uqqqqqqqqqqqqqqqqqqquqqqqqqqurrLK7x9bm9wgYJzVCTFNWVVFLQzgqGQb049PGu7Suq6qrra+xsrO0tLS0tLS0tLS0tLS0tLS0tLOzs7Ozs7OzsrKysrKxsbGwsLCvr6+vr6+urq6urq6ura2tra2tra2tra2tra2tra2urq6ur6+vr6+vr6+vr6+vsA=="};
+const DRVL=/*DRVL*/{"jarama":"wsLCwsLCwsLCwsPDw8PDw8PDxMTExMTExMTExMTFxcXFxcXFxcbGxsbGxsbGx8fHx8fHx8fHx8fHx8jIyMjIyMjJycnJycnJycnJycnKysrKysrKysvLy8vLy8vKysrKycnJyMjIycnJysrLy8vLy8rJx8XDwb68ube2tLOysLCvr66urq+vr7CxsrS3ury9w87g9g4lOERMUFFRUlJRTklDPTYuJBYH9+jZzMG4sq6ur7GysrKxsK+vrq6urq6urq6urq6urq6urq6urq+vr6+vr6+vr7CwsbO2u8PL1uPyARAfKzY/Rk1RUlBMRTwxJRcI+u3g1s3Fv7q3trW2uLq8vr+/v7+/vr28u7q5uLa1s7KwsK+vrq6vsbfDz9ng5ebk3tbLwbixrrC5yN73DyMyPEFBPDIkFAf9+PXy8O7t6+77DyY5Rk5SUlBNSD4sE/jfy7yzr66yt73Dyc/V2+Hm7PL3/QIIDhQaICYsMzk+Q0VFQjwzKBsM/OvazMC4sq+ur7G0t7vBydPe6/gGEh0mLDE0NTQyMC0qKCUjIR8dHBsZGRgXFxcXFxcXFxcYGBgYFxcXFhUUExIQDw0MCggGBAIA/vz59vPx7uvo5eLh4eLl6e/2/woVICoyOD5DR0pOT1FSUlFQTkxJRkI8Ni4lHBMLAvrx6N/Wzsa/urazsrKysrOysrGxsbGwr66vsbS5wMjS3uv4BRUlMTk9QkhOUVJQTkxLS0xOUFJRUE5KR0I7MysjGhIKAfft4dbLwbmzsK6vsre+x9Le6vUAChMcJS41PEFFSEtNT1BRUVJSUlFRUlJSUlFSUlJRUVBQUE9PTk5NTExMTExMS0tKSkpKSkpLTE5PUFFSUVBMSEM8NSwiFwv/8ubb0cfAubSxr66vsbS4vsfQ2uXx/QkUHSYtNDg7PkBCREZJS01PUVJRT0xHQjsxJBMB79/Rx8C7trOwrq+zu8jb8AYaKjhDTFFST0pBNicWA/Hg0sa+uLOwr7Cztrq9wcPFx8fHx8bFxMLBwL69u7q5t7a0srGwr66usLO2ub3BxsvQ1Nnf5+/09vLr4trV1Njg7PwOHy47REtQUlFMQjIeB/Dcy761r66vsbKztLS1tbW1tba2tra2t7e3t7e2tbOxsK6ur7O5wMrW5PMDEh8rNT1ESk5RUVJRUU9MRj4zJhgJ+uzf08nAurWyr66usLK0tri6vL2+vr+/v7++vr6+vr6+vr6+v7+/v7+/v7+/v7+/wMDAwMDAwMDAwMDBwcHBwcHBwcHCwsI=","navarra":"zM3Nzc7Oz8/P0NDQ0dHR0tLT09PU1NXV1dXW1tbX19fY2NnZ2dra2tvb29zc3d3e3t7e39/g4ODh4eHi4uLj4+Tk5OXl5ebm5+fn6Ojp6erq6urr6+zs7O3t7u7u7+/v8PDx8fHy8vLz8/T09fX19fX19vb29vb39/j6/QAGDBMcJjA6Q0pPUlJQTUlDPDMoHREE+O3i2M/HwLq1sa+ur7G0uL3CxsvQ1tvh5+3z+gQQHCc0QEtRUUk7JxD449DCuLGvrq6urq6vr6+5y+UHKEBNUlBJPCoT+eHMvrSurrCztrm9wMLFyMrN0NLV19nc3uHj5ujr7O3r5+DXy8C3sK6vtLzF0t/t+wkWISsyNzo8PDw7Ojk5ODc2NjU1NTQ0NDQzMzMzMjIyMjIxMTExMTExMTAwMDAwMTExMTEwLy0rJyEaEQf88OXZz8a+uLOwrq+xs7W2uLq8vb69u7i0sK6usbe9xs/Y4u33AAkQFhoeICAeGxcSDAcA+fDn3dTLwrqzr66vsrS1tra3uLq9wsfM0tfc4eft9PwEDRYfKTM9REpOUVJRUE5MS0lIR0VBPDUrIBMH+/Dm29LJw767uLe2tbOysbCvr66urq+us7/R6QQeNEROUlBJPCoT++TQwbewrq6ws7S2t7i5uru7vL29vr6/v8DAwMHBwcHCwsLCw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8LCwsLCwsHBwcHAwMDAwMC/v7++vr29vby8u7u7urq5ubi4t7a1tbS0tLOzs7KysbGxsbGxsLCwr6+vr66ur7CwtsLW8A0nO0lQUk9FNyQP+ebUxru0r66vs7nBy9bh6vL4/QIGChEZIis0PURLUFJSUU9NTEhFQT04NDAuLS4uLzAxMjMzMzQ0NDQzMzIxMC8uLi4uLzAxMzQ1Njc4Ojs8PT9AQkNERUZHSUpLTE1OT1BQUVFRUlJSUlJSUVBPT05NTU1HOiYO9eDRxr64s7CusLW8xtDc5/P+CRMdJzE8RExRUlJRUVFSUlJRT0xIQjsyKR4SBffp287DurSwrq+zusLM2OTx/w4dLTtGTVFST0lBNysgFQn98ubYy8G6trW0sa+ur7K2u8LM1uPv+wcSHCUtNDtARUpNUFBQT0xHQDcrHxED9une1c3IxMK/vbq4trSysbCvrq6utcXc+RcvQEtRUk1DMhwD6tTEuLCur7G0trq8v8HExsnMztHT1tnb3uDj5efq7e/y9Pf6/P8CBQgKDhETFRYVEg0F/PDk18u/trCur7S6w87Z5O74AAcMEBITEQ8LBf/48uzl4NrUz8rFwb25trOwr6+wus3pCSQ5Rk9ST0Y3Ignv2Ma5sa6usLKztLW1tra3t7e4uLm5uru7u7y8vb2+vr6/v8DAwcHBwsLCw8PDxMTFxcXGxsfHyMjIycnKysrLy8vLzA==","cheste":"UVFRUVFRUVFRUVFRUVFRUVJSUlFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUlJSUlJSUlJRUExHPzUqHQ8B8+XZzcO7trGvrq+zuL/I0t7q+AYUIi44QUdMUFJSUU9NS0lIR0dGRkZGRkZGRkZHR0dGR0dHR0dHSEhISUlJSUpKS0xMTU1NTk9PUFBQUFFRUVJSUlJRUVBPTUxLRToqFwTy4tTHvLSvrrC1vcfT4/QGGSs5RU1SUlFPTk1MS0tLS0xNTlBSUlBMRTsvIRD96dXEt7CusbnF0Nvl7PH19vbz7ujh2tPOysfEwsC+vLq5t7a1ucHN3vEGHDBAS1FRTEIyHgfw28q8tK+urrGysrGwr66vsre+xMnP1Nvl8f4KFiErNDtCR0xQUlJPTEhDPjguIhME9OTWysC3sq6ur7O4v8fO1dzj6vD2/AMJDxUbISctMzk/RElMT1BRUVJSUlJRUU9JPzEeC/bl183HxMC9t7Gur7S8yNjp+w0eLTpFTFFSUU5LR0M/PDg1MS4rKCUiHxwZFhQRDgsIBgMA/fr49fLw7uvo5uPh3tzZ19TS0M7LycfFw8G/vbu5t7a1tLOysbCvrq6xtr7J1ODs9wINGCIsNT1ESU1QUVJQTkpHREA+Ojg1MzAuKykoJyIcEwsD/vr28Ong19DLx8O+ura0srGwrq6wtLrBytTh8QIUJDI+RkxRUlFPTUtKSklJSEZDPjcuIhUF9OPUx721sK6vs7rCytHY3eHk5+jq7fD0+gIMFyQwPEVMUVJRTEY/NioeEwn+9Org1svBtq+usLfAy9fk8QAPHy06Q0pOUVJSUU5JQTcqGQbz4dHEurOvrq+xs7W2tra2tra1tbW1tLSzs7OysbGwsLCvr6+vrq6urq6urq+vrq6urq+urq+vr6+vr66urq6vsbfBzd3vBRswQk5ST0QzHwr25dbJvrexrq6vr7Cys7W2tbSysK+urq6urq6urq6urq6urq6urq6urq6urq6urq+urq6urq6urq6urq6ur6+xsrO0s7Kwr66ur7Gztrq+w8jO1dzj6e7z9/n7/gAECA4VGyEmKCopKSsvMzk/RkxPUFFSUlJNQzMhDvvp2cu+tK+vtsXb9A4kNUJLUVJRT05NTExMTExMTExMTExLS0tLSktLS0tKSkpKSUlJSEhJS01PUFFSUlJRUVJSUlJSUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVJSUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFSUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFQUFBQUFBQUFBQUFE=","motorland":"XV1eXl9fYGBhYWFiYmNjY2RkZWVlZmZmZmZmZ2doaGhoaWlpaWpqampqampqa2tra2ppaWdmZV9VRzQb/d2/qZuWlpypvtn3Eyo+TlpiaGtraWZjX1xZVlJPS0dEQkFDRktQVltgZWlqa2pmYl1ZVVNRTUpHREA8ODErIxsVDwsGAv338u7p5eDc19LNx8K8t7GrpqGcmZaVlpeboKevuMLP3Oz8DR8wP0xXX2VpamtqZmJdVk9FOSseDwHy4tTHvLKpop2ZlpWWl5qdoKSnq66ytbi7vsHEx8rN0NTX297i5Ofp6unn5eDb1MzEurGqpKCcmpiWlZaaoKm0wM/g8gISHyszOj9ESU5TWFxfYmJcUkMwGP/o1MO1q6Kcl5WXnKe2yd3yCR80RlRfZmpramlpaGhpaWlqampqa2tra2tqampqa2pnYVlRSkQ9OTY1NTU1NTUzLysnIRoSCP3y593Vz8nEv7q3tbSzsa+sqaWgm5aVl52ntMbb9RApP09cZGpraWJXRjIcBO3YxLSnnpiVlZeYmZqbm5ubm5uampqampqampqampmZmZmZmZiYmJiYmJiYl5eXl5eWlpaWlpWVlZWWl5iZmpydn6GkqbK+zuL5ESk+T1tkaWtpY1pOQTUpHRAC8uPUxbitpZ6ZlpaapLHB1ewGHzVHVmFoamtoY1xTS0M8NzMwLzAzNzxAREZGRkVDQT46NC4nHxYNBPvy6eDYzsW9ta6ppKCdm5mXlZWVlZWVlpaXmJueoqattLzG0d7r+QcVJDE9SFJZX2NnaWlpZmJdV09HPzYtJBsSCgH48Off2NHLxb+6tbGtqaWioJ2bmZiXlpaWlZWVlpaWlZWWlpeZm52go6eqrrK3vMPK093n8PoDDRgiLDY+Rk1UWV1gY2VmZmdmZWRiYWBfX19gYWJjZWZnaGpramZgV0s8KhT74cWtnZaXn6/D3PUOJDdHVF5laWtqZ2FaUUc9NCwmIiEiJSoxOEBHTlRaX2NmZ2lqa2pnY15WTUE0JhgK++zdz8O4rqegnJmXlpWVlpaWlpaWlpWVlZWWl5manZ+iprC7x9Lg8wkjPVNhaWpmXVBBNCokIiQpLjI1OTk0KBX94sewoJeWnrHO8A8pPk9bY2lramlnZmVkZGRjY2NjY2NjY2NkZGRkZGRkZGRkZWVlZWVlZWVlZWVlZmZmZmZmZmZmZmZnZ2dnZ2dnZ2dnZ2hoaGhoaGhnZ2dnZ2dnZ2dnZ2dnaGhoaGlpaWpqa2tqaWdmZGJgXltZVlNRTktHREA8ODMuKCEaEPzbtZyVl6W91+r5DCZDWmhrZlU6F/bZw7Gkm5aVl52nsr7K1uHt+QQQHCgzP0pUXWRoamtpZWBaU0tEPDQsJB0VDQX99Ozk3NTMxb21raWemJWWm6Kqsbe7v8LExsjKy87Q09XY2t3g4uXo6u3w8/X4+/4AAwYJCw4RExYYGh0fISMmKCotLzEzNTY5Oz0/QkRGR0lMTlBTVVdZW11eX2BiY2RkZWZmZ2doaWlqamtrampoZ2ViX11PMwvgwbCnoqOpuNb9JEFWY2lramlnZGJgXl5gZGhra2dfUT4pFQX47+nm5OLh4N/d3NrY1tTS0c/OzMrIx8XEwsHAvr27ubWxqqOdmJWWmqGrtsLO2+j2Aw4XHiMnKSorKysrKysrKysrLCwsLS0uLi8vMDAwMTIzMzQ1NTY2Nzg5OTo7Ozw8PT4/QEBBQkNDREVFRkdISUlKS0tMTU5OT1BRUlNTVFRVVldXWFlZWVpbXA==","monteblanco":"tbW1tra2tba2tra2tra2tra2tre3t7e3t7e3t7e3t7e3t7e3t7e3t7e2tra2tra2tra2tra2trW1tbW1tbW1tbW1tbW0tLS0tLS0tLS0tLSzs7Ozs7Ozs7KysrKysrKysrKysbGxsbGxsbGwsLCwsLCvr6+vr6+vr6+vrq+urq6ur6+wsbO1uLzAxcrQ1Nji8gojOUpRUk1DMhn84cy9tK+usbnD0eL2ChwtOkRLT1FSUlJSUlJSUlJSUlFRUFBQUFFSUlFOSkZBPDcxLCchGxYPAe7ax7qyr66wtLvEztba2NXX3en6DiM2RU5ST0c4JQ724M7AtrCur7O5wMfN1Nvi6O70+gAGCxAVGh8kKjE6Q0xRUk9IQTkzLisqKywtLjAxMjM0NTU2Nzg4OTk6Ozs8PD0+Pj8/QEFBQkJDRERFRkdHSElKS0xMTU1OTk9PT1BQUVFSUlJSUVBPTU1HOSEC4MW0rrC6yuD5Eyk7R1BSUlBOTUxMTExMTU9QUlJQSkE2JxUB7NjHurKvr7S+zd/zBRcmMz5GS09SUlFPTUtKSktMTU5PT1BRUVFSUlJSUlJSUlJRUVJSUlFRUVJSUlJSUlJSUlJSUlJSUlFSUlJSUlFRUE5MSUQ/OjQtJR0UCwL47+bd1c7Iw767uLa0s7KxsbCvr66ur6+wsrS3wdXwES9DTlJST0tGQDcqGgbw3cy/trCur7K4vsXM09ng5uzy+P4EChEXHSMqMTc+RUpPUlJQTEdCPDcyLCceEQHv28e3r661wdLj8f4IEhsmNEJMUVJQTEY+MiMQ/OjWx7y0rq6vsrS1tbW0tLOzs7KysrGxsbCwsLCvr6+vrq6vr7K0uLzAwsjW6gQbLjxESk9RUlBKQjYlEPniz7+1rq6vsLCvrq6urq6urq6urq6urq6urq6ur7Cytbi8wsfO1Nzj6/T9BxEaJS85QklOUVJSUVBQT09PT05NTEtKRDUd/9/Gtq+vt8fd9g0jNEFLUFJRTEU5KhkI9+fazsW9uLSysK+urq6urq+urq6ur66urq6urq6urq6ur6+vrq6urq+vr6+vr66ur6+urq6ur7O5wcza6fsNHSkzOz9BQkJCQkVJTlJRSz8tGALt28vAt7Kurq+zuL/I0tzo8/4KFSArNDxDSEtNTk9QUFFSUlJRUVBPTEM2Iw/65tbHu7KusbrJ3PABDxkgIiEbFA4JCAwRFhwlLzlARUhKTE5RUlFNSEI6MigdEQX67uLVy8G5tLCurrCys7S1tbW0tLOysrGwsK+vr66urq6urq6urq6urq6ur6+vrq6ur6+wr7S7xtTj8wMTIjA8R05SUU1HPzUnFwXz4tPGvLWwrq+xsrS2t7i5ubm5ubm5ubm5ubm5ubm5ubi4uLi4uLi4t7e3t7e2tra1tbW0tLS0tLOzs7Ozs7OzsrKysrKysrKysrKysrKysrKys7OztLS0s7S0tLS0tLS0tA=="};
 function drvLine(T){const s=DRVL[T.def.id];if(!s)return null;const b=atob(s),M=b.length,N=T.N;if(Math.abs(M-N/2)>1)return null;   // si el circuito cambiara de longitud, se usa la trazada de la IA
   const v=i=>((b.charCodeAt((i%M+M)%M)^128)-128)*.06,O=new Float32Array(N);
   for(let i=0;i<N;i++){const f=i*M/N,k=Math.floor(f),t=f-k,a=v(k-1),p=v(k),q=v(k+1),d=v(k+2);O[i]=p+.5*t*(q-a+t*(2*a-5*p+4*q-d+t*(3*(p-q)+d-a)));}
   return smooth(O,1);}
 // plan sobre esa línea: velocidad posible y qué hacer en cada punto (0 gas · 1 levantar o mantener · 2 frenar). g: agarre (1 seco, menos con agua)
 // ay, ab: agarre en curva y en frenada (m/s²) con algo de margen · r0, r1: parte del apoyo a partir de la cual ya no se frena (se frena recto y se suelta al girar)
-const DRV={ay:11.0,ab:10.6,r0:.10,r1:.34,av:[0,8,12,16,20,25,30,35,40,45,50,60],aa:[5,4.92,3.75,3.5,3.25,2.45,2,1.45,1.12,.68,.42,-.3]};
-function drvPlan(T,O,g=1){const N=T.N,D=DRV,AY=D.ay*g,AB=D.ab*g,X=T.X,Z=T.Z,RX=T.RX,RZ=T.RZ,W=i=>(i%N+N)%N,PX=new Float64Array(N),PZ=new Float64Array(N),K=new Float64Array(N),DL=new Float64Array(N),VB=new Float64Array(N),VF=new Float64Array(N);
+const DRV={ay:9.9,ab:8.7,r0:.12,r1:.40,av:[0,8,12,16,20,25,30,35,40,45,50,60],aa:[4.9,4.87,3.25,3.1,2.9,2.05,1.82,1.23,1,.48,.25,-.5]};
+function drvPlan(T,O,g=1){g*=(T.grip||CAR_CAL.grip)/CAR_CAL.grip;const N=T.N,D=DRV,AY=D.ay*g,AB=D.ab*g,X=T.X,Z=T.Z,RX=T.RX,RZ=T.RZ,W=i=>(i%N+N)%N,PX=new Float64Array(N),PZ=new Float64Array(N),K=new Float64Array(N),DL=new Float64Array(N),VB=new Float64Array(N),VF=new Float64Array(N);
   for(let i=0;i<N;i++){PX[i]=X[i]+RX[i]*O[i];PZ[i]=Z[i]+RZ[i]*O[i];}
   for(let i=0;i<N;i++){const a=W(i-3),c=W(i+3),x1=PX[i]-PX[a],z1=PZ[i]-PZ[a],x2=PX[c]-PX[i],z2=PZ[c]-PZ[i],x3=PX[c]-PX[a],z3=PZ[c]-PZ[a],d=Math.sqrt((x1*x1+z1*z1)*(x2*x2+z2*z2)*(x3*x3+z3*z3)),b=W(i+1);
     K[i]=d>1e-9?2*(x1*z2-z1*x2)/d:0;DL[i]=Math.hypot(PX[b]-PX[i],PZ[b]-PZ[i]);const r=1/Math.max(Math.abs(K[i]),1e-5);const v=Math.sqrt(AY*(1-.05*clamp((40-r)/28,0,1))*r);VB[i]=Math.min(58,v*Math.sqrt(1-.09*clamp((v-34)/10,0,1)));}
   const acc=v=>{let k=0;while(k<10&&v>D.av[k+1])k++;return lerp(D.aa[k],D.aa[k+1],(v-D.av[k])/(D.av[k+1]-D.av[k]));};
   for(let q=0;q<2;q++)for(let i=N-1;i>=0;i--){const v=VB[W(i+1)],r=Math.min(1,v*v*Math.abs(K[i])/AY),a=Math.max(.4,Math.max(.62,AB*clamp((D.r1-r)/(D.r1-D.r0),0,1))+DRAG*v*v/MASS+.13+G*T.SL[i]);VB[i]=Math.min(VB[i],Math.sqrt(v*v+2*a*DL[i]));}
-  VF[0]=VB[0];for(let q=0;q<2;q++)for(let i=0;i<N;i++){const v=VF[i],r=Math.min(1,v*v*Math.abs(K[i])/AY),a=Math.min(acc(v),7*g*Math.sqrt((1-r*r)/.86)-DRAG*v*v/MASS-.13)-G*T.SL[i],b=W(i+1);VF[b]=Math.min(VB[b],Math.sqrt(Math.max(4,v*v+2*a*DL[i])));}
+  VF[0]=VB[0];for(let q=0;q<2;q++)for(let i=0;i<N;i++){const v=VF[i],r=Math.min(1,v*v*Math.abs(K[i])/AY),a=Math.min(acc(v),8*g*(1-.72*r*Math.sqrt(r))-DRAG*v*v/MASS-.13)-G*T.SL[i],b=W(i+1);VF[b]=Math.min(VB[b],Math.sqrt(Math.max(4,v*v+2*a*DL[i])));}
   // acción: frenar si hace falta más que soltar el gas (freno motor y aire); amarillo si ni se frena ni cabe el gas a fondo
   const A=new Uint8Array(N);for(let i=0;i<N;i++){const v=VF[i],a=(VF[W(i+2)]**2-VF[W(i-1)]**2)/(2*(DL[W(i-1)]+DL[i]+DL[W(i+1)])),lift=-(.75+.00026*v*v)-G*T.SL[i],full=acc(v)-G*T.SL[i];A[i]=a<lift-.9?2:a<full*.45-.15?1:0;}
   const run=(val,min,to)=>{for(let i=0;i<N;i++){if(A[i]!==val||A[W(i-1)]===val)continue;let n=0;while(n<N&&A[W(i+n)]===val)n++;if(n<min){const t=typeof to==='function'?to(A[W(i-1)],A[W(i+n)]):to;for(let k=0;k<n;k++)A[W(i+k)]=t;}}};
@@ -1279,7 +1293,7 @@ function linePlan(T,O,MU,sm){const N=T.N,X=T.X,Z=T.Z,LX=new Float32Array(N),LZ=n
   for(let k=0;k<N;k++){let km=0;for(let d=-2;d<=5;d++)km=Math.max(km,Math.abs(KL[(k+d+N)%N]));const Rk=1/Math.max(km,1e-4),mt=MU*(1-.13*clamp((70-Rk)/45,0,1));VP[k]=Math.min(60,Math.sqrt(mt*9.81/Math.max(km,1e-4)));}
   for(let it=0;it<3;it++)for(let i=N-1;i>=0;i--){const nx=VP[(i+1)%N],kk=Math.max(Math.abs(KL[i]),Math.abs(KL[(i+1)%N])),am=MU*9.81,alat=nx*nx*kk,
     alon=Math.sqrt(Math.max(am*am-alat*alat,(am*.3)**2))*.82;VP[i]=Math.min(VP[i],Math.sqrt(nx*nx+2*Math.max(1,alon+DRAG*nx*nx/MASS+9.81*T.SL[i])*DL[i]));}   // cuesta abajo se frena peor
-  const VF=new Float32Array(N);let v=20;const acc=(v,i)=>Math.min(MU*9.81*.62,(PWHEEL*T.pw*.93/Math.max(v,6)-DRAG*v*v-.013*MASS*9.81)/MASS-9.81*T.SL[i]);
+  const VF=new Float32Array(N);let v=20;const acc=(v,i)=>Math.min(MU*9.81*.62,(PWHEEL*T.pw*.93/Math.max(v,6)-DRAG*v*v-.013*MASS*9.81)/(MASS*(1+rotM(v)))-9.81*T.SL[i]);
   for(let it=0;it<2;it++)for(let i=0;i<N;i++){v=Math.min(VP[i],Math.sqrt(Math.max(1,v*v+2*acc(v,i)*DL[i])));VF[i]=v;}
   let lt=0;for(let i=0;i<N;i++)lt+=DL[i]/VF[i];return {KL,DL,VP,VF,lap:lt};}
 // trazada de carrera con frenada en recto: en cada frenada fuerte la trazada se queda en el mismo lado hasta el punto de giro (antes cruzaba la pista
@@ -1343,14 +1357,14 @@ function buildTrackData(def){
   T.RS=smooth(O,def.pts?6:3);
   const LA=new Float32Array(N);for(let k=0;k<N;k++){const a=(k-2+N)%N,b=(k+2)%N;LA[k]=Math.atan2(Z[b]+T.RZ[b]*T.RS[b]-Z[a]-T.RZ[a]*T.RS[a],X[b]+T.RX[b]*T.RS[b]-X[a]-T.RX[a]*T.RS[a]);}
   let KS=new Float32Array(N);for(let k=0;k<N;k++)KS[k]=wrapA(LA[(k+2)%N]-LA[(k-2+N)%N])/(4*ds);KS=smooth(KS,4);T.KS=KS;
-  T.grip=(window.__GRIP&&window.__GRIP[def.id])||window.__GRIPALL||(def.grip||1)*CAR_CAL.grip;T.pw=window.__PW||(def.pw||1)*CAR_CAL.pw;const MU=(window.__MU||1.44)*T.grip,VPS=new Float32Array(N);
+  T.grip=(window.__GRIP&&window.__GRIP[def.id])||window.__GRIPALL||(TGRIP[def.id]||1)*CAR_CAL.grip;T.pw=window.__PW||(def.pw||1)*CAR_CAL.pw;const MU=(window.__MU||1.44)*T.grip,VPS=new Float32Array(N);
   // en curvas muy cerradas el coche no llega al mismo agarre que en las rápidas (giro, transferencia, tracción): margen extra
   for(let k=0;k<N;k++){let km=0;for(let d=-2;d<=5;d++)km=Math.max(km,Math.abs(KS[(k+d+N)%N]));const Rk=1/Math.max(km,1e-4),mt=MU*(1-.13*clamp((70-Rk)/45,0,1));VPS[k]=Math.min(60,Math.sqrt(mt*9.81/Math.max(km,1e-4)));}
   // frenada con adherencia combinada: si ya estás girando, queda menos agarre para frenar (evita llegar pasado a curvas que se cierran)
   for(let it=0;it<3;it++)for(let i=N-1;i>=0;i--){const nx=VPS[(i+1)%N],kk=Math.max(Math.abs(KS[i]),Math.abs(KS[(i+1)%N])),am=MU*9.81,alat=nx*nx*kk,
     alon=Math.sqrt(Math.max(am*am-alat*alat,(am*.3)**2))*.82;VPS[i]=Math.min(VPS[i],Math.sqrt(nx*nx+2*(alon+DRAG*nx*nx/MASS)*ds));}
   T.VPS=VPS;
-  {const VF=new Float32Array(N);let v=20;const acc=v=>Math.min(MU*9.81*.62,(PWHEEL*T.pw*.93/Math.max(v,6)-DRAG*v*v-.013*MASS*9.81)/MASS);
+  {const VF=new Float32Array(N);let v=20;const acc=v=>Math.min(MU*9.81*.62,(PWHEEL*T.pw*.93/Math.max(v,6)-DRAG*v*v-.013*MASS*9.81)/(MASS*(1+rotM(v))));
     for(let it=0;it<2;it++)for(let i=0;i<N;i++){v=Math.min(VPS[i],Math.sqrt(v*v+2*acc(v)*ds));VF[i]=v;}T.VFS=VF;}
   // trazada de carrera de la IA, de la goma y de la zona seca con lluvia: la misma trazada de piloto que ve el jugador (23-12-2026, Gon: «mi trazada es
   // distinta a la suya»). Si no hay una calculada para el circuito, la de curvatura mínima de antes (window.__AIRL la fuerza, para pruebas)
@@ -1840,8 +1854,9 @@ function buildScenery(T,SC){const SHP=[];const kk=Math.min(2.2,Math.hypot(SUNDIR
 const WL=12,WX_CAP=.75;
 const WX={mode:'dry',on:false,rain:0,rainT:0,cover:0,coverT:0,t:0,N:0,W:null,P:null,tex:null,data:null,ahead:null,cap:null,wetAll:0,plan:null,acc:0,acc2:0,lookCov:-1,envWet:false};
 const WX_U={uWetTex:{value:null},uWetOn:{value:0},uWetAll:{value:0},uWSun:{value:1},uRn:{value:0},uWTm:{value:0},uWa:{value:0}};
-// grip con agua: húmedo −7 %, mojado −19 % (neumáticos de lluvia); en charcos a más de ~86 km/h, aquaplaning (hasta −32 % más)
-function wxGripOf(w,u){let g=1-.19*sstep(.04,.6,w);if(w>.82){g*=1-.32*sstep(.82,1,w)*clamp((Math.abs(u)-24)/18,0,1);}return g;}
+// agarre con agua: en la copa se corre con el mismo Nankang NS2R en seco y en mojado (no hay neumático de lluvia; antes el juego lo suponía, −19 %):
+// húmedo −11 %, mojado −29 %; en charcos a más de ~80 km/h, aquaplaning (hasta −36 % más)
+function wxGripOf(w,u){let g=1-(window.__WETG??.29)*sstep(.04,.6,w);if(w>.82){g*=1-.36*sstep(.82,1,w)*clamp((Math.abs(u)-22)/18,0,1);}return g;}
 function wxBin(T,off){return clamp(Math.floor((off/(2*T.w2)+.5)*WL),0,WL-1);}
 function wxAt(T,i,off){if(!WX.W)return 0;const k=((i%WX.N)+WX.N)%WX.N;return WX.W[k*WL+wxBin(T,off)];}
 // arranque de una sesión: 'dry' seco · 'rain' lluvia · 'mix' cambiante (empieza a llover o la pista se va secando)
@@ -3816,20 +3831,31 @@ function makeRival(d){const B=saxoBase(),L=rvLiv(d),root=new THREE.Group(),body=
   scene.add(root);return {root,body,tail,head,nm:null,paint,wheel:null,cock:null,wip:null,rim:new THREE.Color(L.rim),hi:m,lo,parts,far:false,mid:false,rv};}
 // ================= física =================
 // Saxo Trophy: 1.6 8 válvulas (NFT) preparado, 116 CV (el máximo del reglamento en banco), 910 kg con piloto (el mínimo), tracción delantera, 5 marchas
-const G=9.81,MASS=910,LA=.95,LB=1.43,WB=2.38,HCG=.52,IZ=1250,RW=.289,FD=60/14,GR=[3.417,1.81,1.276,.975,.767],EFF=.88,TRK=1.40,DRAG=.37,REDL=6900;
+const G=9.81,MASS=910,LA=.95,LB=1.43,WB=2.38,HCG=.52,IZ=1250,RW=.289,FD=60/14,GR=[3.417,1.81,1.276,.975,.767],EFF=.88,TRK=1.40,DRAG=window.__DRAG||.43,REDL=6900;
 const TQ=[[800,101],[1500,122],[2500,142],[3000,150],[3500,151],[4300,149],[5000,146],[5600,143],[6200,131.4],[6900,110]];   // par en Nm: máximo 151 a 3.500, potencia máxima 116 CV a 6.200
 // neumático: fórmula mágica de Pacejka simplificada (pico de agarre y caída al deslizar)
 const MF=(x,B,C,E)=>{const bx=B*Math.abs(x);return Math.sign(x)*Math.sin(C*Math.atan(bx-E*(bx-Math.atan(bx))));};
 const TYF={B:10,C:1.6,E:.1},TYR={B:12,C:1.6,E:.12},LSENS=.2,FZ0=MASS*G/4,RSF=.5,BRKF=11000,BRKR=4800;
 // reglajes del coche (boxes): multiplicadores sobre el coche base. FX0 = coche base (la IA siempre lo usa)
+// --- conducción real (plan de realismo, fase 2, 31-12-2026) ---
+// Antes la vuelta perfecta salía entre 5 y 9 s más rápida que la pole real y en Cheste se pasaba por meta a 170 km/h (hojas oficiales de 2023 y 2024: 145–156).
+// · mr: motor, volante y ruedas también hay que acelerarlos (parte de la masa del coche, por marcha): se sale más despacio de las curvas, la punta casi no cambia
+// · open: sin autoblocante (prohibido en la copa), la tracción la limita la rueda de dentro, que va descargada; si no puede con el motor, patina ella sola
+// · drsf: la suspensión trasera aguanta más el balanceo que la delantera: si levantas en plena curva, la trasera se mueve
+// · cas: si la trasera se va, las ruedas delanteras tienden solas a apuntar hacia donde va el coche (avance de la dirección): el volante contravira un poco
+// · esp/espK/espB/espG: cuánto deja deslizar el control de estabilidad antes de actuar y con qué fuerza
+const PHY=Object.assign({mr:[.40,.143,.091,.069,.058],open:1,inL:.70,kin:.86,drsf:-.13,drsfA:-.06,esp:.08,espK:3.5,espB:.095,espG:11,cas:1.4,casB:.045,cp:1.20,cpL:.45,eb:.0062,wet:.30},window.__PHY||{});
 const FX0={gF:1,gR:1,lF:1,lR:1,BF:1,BR:1,rsf:RSF,kerb:1,fd:FD,brkF:BRKF,brkR:BRKR,roll:1};
 // reparto de frenada de la IA (fase 4): algo más adelante que el de serie del jugador. Con el 30 % detrás, en las frenadas fuertes la trasera
 // se quedaba sin agarre lateral y la IA hacía péndulo y trompeaba (p. ej. la curva de 700 m de Navarra). El jugador mantiene sus reglajes.
 const FXAI=Object.assign({},FX0,{brkR:BRKR*(window.__AIBR??.65)});
 const axleMu=(mu,Fz,dF)=>{dF=Math.min(dF,Fz/2);const a=Fz/2+dF,b=Fz/2-dF,f=w=>mu*(1-LSENS*(w/FZ0-1));return (f(a)*a+f(b)*b)/Math.max(Fz,1);};
-// calibración con los tiempos reales de la Saxo Trophy (fase 6 del pulido, 15-12-2026): potencia y peso del reglamento; solo se ajusta el agarre
-// para que la mejor vuelta de la IA en difícil quede a ~0,5 s de la pole real; cada pista puede llevar su propio factor (def.grip / def.pw)
-const CAR_CAL={grip:window.__CALG||1.06,pw:1};
+// calibración con los tiempos reales de la Saxo Trophy: potencia y peso del reglamento; se ajusta el agarre para que la vuelta perfecta (la mejor posible sin
+// salirse) quede en la pole real: Jarama 2:03,5, Navarra 2:22,5, Cheste 2:05,6 y MotorLand ~2:45 (estimada: el ganador de 2022 hizo 10 vueltas en 27:45,6).
+// Cada asfalto agarra algo distinto (TGRIP); Monteblanco, sin tiempos de este trazado, lleva el ajuste medio.
+const TGRIP=Object.assign({jarama:.925,navarra:.95,cheste:1.02,motorland:1.02,monteblanco:.98},window.__TGRIP||{});
+const CAR_CAL={grip:window.__CALG||.86,pw:1},GR_OLD=1.06;
+const rotM=v=>PHY.mr[v<11?0:v<19?1:v<28?2:v<37?3:4];   // masa que gira, por velocidad (para los planes)
 const PWHEEL=TQ.reduce((m,[r,t])=>Math.max(m,t*r*Math.PI/30),0)*EFF;
 function torque(r){if(r<=TQ[0][0])return TQ[0][1];for(let i=0;i<TQ.length-1;i++)if(r<TQ[i+1][0]){const t=(r-TQ[i][0])/(TQ[i+1][0]-TQ[i][0]);return lerp(TQ[i][1],TQ[i+1][1],t);}return TQ[TQ.length-1][1];}
 const dmaxOf=u=>Math.min(.55/(1+Math.abs(u)/22),WB*1.3*G/Math.max(u*u,1)+.16);   // tope de giro de ruedas según velocidad (deja llegar al pico de agarre del neumático)
@@ -3838,7 +3864,8 @@ const GRIP0=window.__GRIP||1.78;   // pico nominal por rueda (semislick de copa)
 // el coche casi no frenaba ni giraba (acababa en la hierba o en el muro) y, parado, salía a paso de hombre (+0,07 g). Ahora se hunde y frena más
 // cuanto más rápido vas (0,05 + plow·u/30: 0,55 g a 90 km/h, 0,38 a 60), gira mejor (agarre 0,45; la hierba sigue en 0,37) y las ruedas escarban
 // (tr: tracción al 80 % de la frenada), pero parado acelera a ~0,25 g y vuelve antes a la pista.
-const SURF=[{mu:GRIP0,roll:0,n:'asfalto'},{mu:GRIP0*.84,roll:.004,n:'piano'},{mu:GRIP0*.37,roll:.05,n:'hierba'},{mu:GRIP0*.45,roll:.04,plow:.6,tr:.8,n:'grava'},{mu:GRIP0*.77,roll:.006,n:'escapatoria'}];
+// off: hierba y grava no cambian con el ajuste del agarre del asfalto (la grava quedó como le gusta a Gon)
+const SURF=[{mu:GRIP0,roll:0,n:'asfalto'},{mu:GRIP0*.84,roll:.004,n:'piano'},{mu:GRIP0*.37*GR_OLD,roll:.05,off:1,n:'hierba'},{mu:GRIP0*.45*GR_OLD,roll:.04,plow:.6,tr:.8,off:1,n:'grava'},{mu:GRIP0*.77,roll:.006,n:'escapatoria'}];
 class Car{
   constructor(drv,player){this.drv=drv;this.player=player;this.m=makeSaxo(drv);this.reset();}
   reset(){Object.assign(this,{x:0,z:0,y:0,vx:0,vz:0,th:0,w:0,steer:0,inSteer:0,inThr:0,inBrk:0,gear:1,rpm:900,shiftT:0,ax:0,ay:0,u:0,v:0,
@@ -3858,12 +3885,12 @@ function locate(c,T){
 function stepCar(c,T,dt,assist){
   locate(c,T);wxCarGrip(c,T);const fx=c.fx||(c.player?FX0:FXAI);
   const sn=Math.sin(c.th),cs=Math.cos(c.th);let u=c.vx*cs+c.vz*sn,v=-c.vx*sn+c.vz*cs;c.u=u;c.v=v;
-  const sf=SURF[c.surf],mu=sf.mu*(c.surf===1?fx.kerb:1)*(T.grip||1)*(c.dmg?dmgGrip(c):1);
-  const dmax=dmaxOf(u),tgt=clamp(c.inSteer,-1,1)*dmax;c.steer+=clamp(tgt-c.steer,-3.2*dt,3.2*dt);const d=c.steer+(c.dmgS?dmgSteer(c):0);   // dirección torcida tras un golpe
+  const sf=SURF[c.surf],mu=sf.mu*(c.surf===1?fx.kerb:1)*(sf.off?1:T.grip||1)*(c.dmg?dmgGrip(c):1);
+  const dmax=dmaxOf(u),cas=c.player&&u>6?Math.atan2(v,u):0,tgt=clamp(clamp(c.inSteer,-1,1)*dmax+(Math.abs(cas)>PHY.casB?Math.sign(cas)*Math.min(.32,(Math.abs(cas)-PHY.casB)*PHY.cas)*(1-.5*Math.abs(c.inSteer)):0),-.55,.55);c.steer+=clamp(tgt-c.steer,-3.2*dt,3.2*dt);const d=c.steer+(c.dmgS?dmgSteer(c):0);   // dirección torcida tras un golpe
   // motor y cambio
   if(c.shiftT>0)c.shiftT-=dt;
   const FDc=fx.fd,gr=GR[c.gear-1]*FDc,wr=Math.abs(u)/RW*9.5493;let rpm=wr*gr;
-  if(c.gear===1&&rpm<3600)rpm=Math.max(rpm,900+c.inThr*3000*(c.spinF?1.25:1));
+  if(c.gear===1&&rpm<3600)rpm=Math.max(rpm,900+c.inThr*3000*(c.spinF?1.25:1));if(c.spinI>0&&c.shiftT<=0)rpm=Math.min(REDL+60,rpm*(1+.32*c.spinI));
   rpm=Math.max(rpm,900);c.rpm+=(rpm-c.rpm)*Math.min(1,dt*18);
   if(c.auto){if(c.rpm>6400&&c.gear<5&&c.shiftT<=0&&c.inThr>.2){c.gear++;c.shiftT=.16;}
     else if(c.gear>1&&c.shiftT<=0&&c.rpm<3200&&wr*GR[c.gear-2]*FDc<6000){c.gear--;c.shiftT=.12;}}
@@ -3872,35 +3899,44 @@ function stepCar(c,T,dt,assist){
   if(c.inBrk>.5&&c.inThr<.1&&Math.abs(u)<.6){c.stopT=(c.stopT||0)+dt;if(c.stopT>.5)c.rev=true;}else c.stopT=0;
   if(c.inThr>.1)c.rev=false;
   let Fd=0;if(c.rev){Fd=-2600*c.inBrk*(u>-5?1:0);}else if(c.rpm<REDL)Fd=torque(c.rpm)*thr*gr*EFF/RW*(T.pw||1)*(fx.pw||1)*(c.dmg?dmgPow(c):1)*(c.kg?kgPow(c):1);
-  if(!c.rev&&thr<.05&&c.rpm>1200)Fd-=.0062*c.rpm*gr*EFF/RW*Math.sign(u);   // freno motor
+  if(!c.rev&&thr<.05&&c.rpm>1200)Fd-=PHY.eb*c.rpm*gr*EFF/RW*Math.sign(u);   // freno motor
+  if(!c.rev&&c.shiftT<=0&&u>1){const mr=PHY.mr[c.gear-1];Fd=(Fd+mr*(DRAG*u*u*(1-(c.draft||0))+MASS*G*(.013+c.slopeF)))/(1+mr);}   // parte del par se va en hacer girar motor y ruedas
   // reparto de pesos: longitudinal (frenada/aceleración) y lateral (apoyo en curva) con sensibilidad a la carga
   const ax=c.ax,Fzf=Math.max(400,MASS*G*LB/WB-MASS*ax*HCG/WB),Fzr=Math.max(300,MASS*G*LA/WB+MASS*ax*HCG/WB);
-  const dT=MASS*Math.abs(c.ay)*HCG/TRK,DF0=axleMu(mu*(c.ty?c.tyF:1)*c.wF,Fzf,dT*fx.rsf)*Fzf,DR0=axleMu(mu*(c.ty?c.tyR:1)*c.wR,Fzr,dT*(1-fx.rsf))*Fzr;   // c.wF/wR: agua bajo cada eje   // c.tyF/tyR: temperatura y desgaste
+  const rsf=clamp(fx.rsf+(c.player?PHY.drsf:PHY.drsfA),.2,.8),muF=mu*(c.ty?c.tyF:1)*c.wF,dT=MASS*Math.abs(c.ay)*HCG/TRK,DF0=axleMu(muF,Fzf,dT*rsf)*Fzf,DR0=axleMu(mu*(c.ty?c.tyR:1)*c.wR,Fzr,dT*(1-rsf))*Fzr;   // c.wF/wR: agua bajo cada eje   // c.tyF/tyR: temperatura y desgaste
   const DF=DF0*fx.lF,DR=DR0*fx.lR,DFy=DF0*fx.gF,DRy=DR0*fx.gR;   // DF/DR: límite en frenada y tracción · DFy/DRy: agarre lateral
   const brk=c.rev?0:c.inBrk,su=Math.abs(u)>.3?Math.sign(u):0;
   const uu=Math.max(Math.abs(u),2.5),af=Math.atan2(v+LA*c.w,uu)-d*(u<-.5?-1:1),ar=Math.atan2(v-LB*c.w,uu);
   let Fyf=-DFy*MF(af,TYF.B*fx.BF,TYF.C,TYF.E),Fyr=-DRy*MF(ar,TYR.B*fx.BR,TYR.C,TYR.E);
   // fuerzas longitudinales y combinación con la lateral (elipse de adherencia); ABS y control de tracción
-  let Fxf=Fd-su*brk*fx.brkF,Fxr=-su*brk*fx.brkR;const wasF=c.lockF,wasR=c.lockR;c.lockF=c.lockR=c.spinF=false;c.absOn=c.tcOn=false;
+  let Fxf=Fd-su*brk*fx.brkF,Fxr=-su*brk*fx.brkR;const wasF=c.lockF,wasR=c.lockR;c.lockF=c.lockR=c.spinF=false;c.absOn=c.tcOn=false;const wasI=c.spinI||0;c.spinI=0;
   // rueda bloqueada: sigue bloqueada mientras no sueltes bastante el freno (sin ABS)
   const lockedF=!c.abs&&wasF&&brk>0&&Math.abs(su*brk*fx.brkF)>DF*.62&&Math.abs(u)>1.5,lockedR=!c.abs&&wasR&&brk>0&&su*brk*fx.brkR>DR*.62&&Math.abs(u)>1.5;
   const DFd=DF*(sf.tr?sf.tr/(1+Math.abs(u)/(sf.trv||1e9)):1),drv=Fxf*su>0||(Fxf>0&&su===0);   // en la grava las ruedas escarban: menos tracción que frenada
+  // diferencial abierto: las dos ruedas reciben el mismo par y manda la que menos agarra (la de dentro, descargada y ocupada también en girar)
+  if(PHY.open&&drv&&!c.rev&&!sf.off){const wi=Math.max(60,Fzf/2-Math.min(dT*rsf,Fzf/2)),Di=muF*(1-LSENS*(wi/FZ0-1))*wi*fx.lF,rl=Math.min(1,Math.abs(Fyf)/Math.max(DFy,1)),lim=2*Di*Math.sqrt(1-PHY.inL*rl*rl);
+    if(Fxf>lim*(wasI?.86:1)&&lim<DFd*.9){if(c.tc){Fxf=Math.min(Fxf,lim*.97);c.tcOn=true;}else{const q=clamp((Fxf/lim-.84)*1.6,.25,1);c.spinI=wasI+(q-wasI)*Math.min(1,dt*10);c.spinS=c.ay>0?1:-1;Fxf=lim*PHY.kin;Fyf*=1-.5*c.spinI*Di/Math.max(DF0,1);}}}
   if(Math.abs(Fxf)>(drv?DFd:DF)||lockedF){
     if(lockedF||Fxf*su<0||(Fxf<0&&su===0)){if(c.abs){Fxf=Math.sign(Fxf)*DF*.96;c.absOn=true;}else{Fxf=-su*DF*.78;c.lockF=true;}}
     else{if(c.tc&&!c.rev){Fxf=Math.sign(Fxf)*DFd*.97;c.tcOn=true;}else{Fxf=Math.sign(Fxf)*DFd*.8;c.spinF=true;}}}
+  // compensador trasero del Saxo: quita presión cuando la trasera se descarga o va apoyada en curva (bloquea antes la delantera y no se cruza frenando)
+  if(c.player&&brk>0){const cp=Fzr*PHY.cp*(T.grip||1)*Math.min(1.15,fx.brkR/BRKR)*(1-PHY.cpL*Math.min(1,Math.abs(Fyr)/Math.max(DRy,1)));if(Math.abs(Fxr)>cp)Fxr=-su*cp;}
   if(Math.abs(Fxr)>DR||lockedR){if(c.abs){Fxr=Math.sign(Fxr)*DR*.96;c.absOn=true;}else{Fxr=-su*DR*.78;c.lockR=true;}}
   Fyf*=c.lockF?.16:c.spinF?.38:Math.sqrt(Math.max(0,1-.86*(Fxf/DF)**2));
   Fyr*=c.lockR?.2:Math.sqrt(Math.max(0,1-.86*(Fxr/DR)**2));
   // neumáticos: potencia de deslizamiento de cada eje (lateral + longitudinal) → calor y desgaste
-  if(c.ty){const au=Math.abs(u),sF=c.lockF?au:c.spinF?Math.max(3,au*.3):(c.absOn||c.tcOn)?au*.1:au*.025,sR=c.lockR?au:c.absOn?au*.1:au*.02;
+  if(c.ty){const au=Math.abs(u),sF=c.lockF?au:c.spinF?Math.max(3,au*.3):(c.absOn||c.tcOn)?au*.1:c.spinI>0?au*.025+c.spinI*4:au*.025,sR=c.lockR?au:c.absOn?au*.1:au*.02;
     tyStep(c,dt,Math.abs(Fyf)*uu*Math.abs(Math.sin(af))+Math.abs(Fxf)*sF,Math.abs(Fyr)*uu*Math.abs(Math.sin(ar))+Math.abs(Fxr)*sR,u);}
+  // aviso antes de perder el coche (0–1): cuánto falta para el tope de agarre de cada eje (tope: 8,9° delante, 7,4° detrás). Lo usan el chirrido, el volante y la vibración
+  {const q=Math.min(1,Math.abs(u)/9);c.wrF=sstep(.66,1.12,Math.abs(af)/.155)*q;c.wrR=sstep(.70,1.12,Math.abs(ar)/.130)*q;}
   c.slip=Math.max(Math.abs(af)-.15,Math.abs(ar)-.135,0)*2*Math.min(1,Math.abs(u)/10)+(c.lockF||c.lockR?.3:0)+(c.spinF?.3:0);
   const cd=Math.cos(d),sd=Math.sin(d),drag=DRAG*u*Math.abs(u)*(1-(c.draft||0))*(c.dmg?dmgDrag(c):1),roll=(.013+sf.roll+(sf.plow?sf.plow*Math.min(1.3,Math.abs(u)/30):0))*MASS*G*clamp(u,-1,1);
   const Fx=Fxf*cd-Fyf*sd+Fxr-drag-roll-MASS*G*c.slopeF,Fy=Fxf*sd+Fyf*cd+Fyr,Mz=LA*(Fyf*cd+Fxf*sd)-LB*Fyr;
   const axb=Fx/MASS,ayb=Fy/MASS;c.ax+=(axb-c.ax)*Math.min(1,dt*8);c.ay+=(ayb-c.ay)*Math.min(1,dt*8);
   c.vx+=(axb*cs-ayb*sn)*dt;c.vz+=(axb*sn+ayb*cs)*dt;c.w+=Mz/IZ*dt;
   if(Math.abs(u)<3){const wk=u*Math.tan(d)/WB,f=1-Math.abs(u)/3;c.w=lerp(c.w,wk,f*.5);const lv=-c.vx*sn+c.vz*cs;c.vx+=sn*lv*f*.3;c.vz-=cs*lv*f*.3;}
-  if(assist){const wk=u*Math.tan(d)/WB,wmax=mu*G/Math.max(Math.abs(u),3);const wt=clamp(wk,-wmax,wmax);if(Math.abs(c.w)>Math.abs(wt)+.05)c.w+=(wt-c.w)*Math.min(1,dt*3.5);}
+  if(assist){const wk=u*Math.tan(d)/WB,wmax=mu*G/Math.max(Math.abs(u),3);const wt=clamp(wk,-wmax,wmax);if(Math.abs(c.w)>Math.abs(wt)+PHY.esp)c.w+=(wt-c.w)*Math.min(1,dt*PHY.espK);
+    const be=Math.atan2(v,Math.max(Math.abs(u),4)),ov=Math.abs(be)-PHY.espB;if(ov>0&&be*c.w<0&&u>6){c.w-=Math.sign(c.w)*Math.min(Math.abs(c.w),ov*PHY.espG*dt);c.espOn=true;}else c.espOn=false;}else c.espOn=false;   // la trasera se mueve unos grados y el control de estabilidad la para
   if(Math.abs(u)<.25&&brk>0&&!c.rev&&thr<.05){c.vx*=.8;c.vz*=.8;c.w*=.8;}
   c.th+=c.w*dt;c.x+=c.vx*dt;c.z+=c.vz*dt;
   // muros
@@ -3934,10 +3970,11 @@ function collide(cars){
 // Cuatro neumáticos (0 del. izq., 1 del. der., 2 tras. izq., 3 tras. der.). La física es de eje (modelo bicicleta): cada eje
 // produce una potencia de deslizamiento (fuerza × velocidad de deslizamiento) que se reparte entre izquierda y derecha según
 // la transferencia de carga en curva. Esa potencia calienta la goma y la gasta; el aire la enfría (más cuanto más rápido).
-// Agarre: frío (30 °C) −9 %, ventana buena 70–108 °C, pasado de temperatura pierde hasta −8 % (150 °C); gastado del todo −12 %.
-const TY_AMB=22,TY_CTH=1300,TY_K0=.006,TY_K1=.00055,TY_KW=1.45e-7;
+// Agarre (31-12-2026, plan de realismo): frío (25 °C) −15 %, ventana buena 68–110 °C, pasado de temperatura hasta −12 % (155 °C) y −20 % si se sigue
+// abusando; gastado del todo −12 %. La goma tarda casi una vuelta en calentarse (antes, un cuarto) y se enfría sola en otra vuelta si se la deja respirar.
+const TY_AMB=22,TY_CTH=1750,TY_K0=.0040,TY_K1=.00037,TY_KW=1.75e-7;
 function tyInit(c,temp){if(window.__noTy){c.ty=null;return;}c.ty={t:[temp,temp,temp,temp],w:[0,0,0,0]};c.tyF=c.tyR=c.tyG=tyAxleF(c,0);}
-const tyTempF=t=>t<70?lerp(.91,1,sstep(30,70,t)):t<=108?1:lerp(1,.92,clamp((t-108)/42,0,1));
+const tyTempF=t=>t<68?lerp(.85,1,sstep(22,68,t)):t<=110?1:t<155?lerp(1,.88,(t-110)/45):lerp(.88,.80,clamp((t-155)/45,0,1));
 const tyWearF=w=>1-.12*Math.pow(clamp(w,0,1),1.25);
 function tyAxleF(c,i){const y=c.ty;return (tyTempF(y.t[i])*tyWearF(y.w[i])+tyTempF(y.t[i+1])*tyWearF(y.w[i+1]))/2;}
 // PF, PR: potencia de deslizamiento de cada eje (W); ay: aceleración lateral (+ = hacia la derecha)
@@ -3945,14 +3982,14 @@ function tyStep(c,dt,PF,PR,u){const y=c.ty;if(!y)return;
   const sh=Math.min(.42,Math.abs(c.ay)/G*.37),outL=c.ay>0;   // en curva a derechas trabaja más el lado izquierdo
   const sL=outL?.5+sh:.5-sh,sR=1-sL,au=Math.abs(u),cool=(TY_K0+TY_K1*au)*(1+.45*(c.wet||0)),roll=au*14,rollR=au*26,wm=TY_WMUL();   // detrás: más calor por flexión y arrastre
   const P=[PF*sL+roll,PF*sR+roll,PR*sL+rollR,PR*sR+rollR];
-  for(let k=0;k<4;k++){const t=y.t[k];y.t[k]=t+(P[k]/TY_CTH-(t-TY_AMB)*cool)*dt;
-    y.w[k]=Math.min(1,y.w[k]+P[k]*TY_KW*wm*(t>108?1+(t-108)*.05:1)*dt);}
-  c.tyF=tyAxleF(c,0);c.tyR=tyAxleF(c,2);c.tyG=Math.min(c.tyF,c.tyR);}
+  for(let k=0;k<4;k++){const t=y.t[k];{const e=t-TY_AMB;y.t[k]=t+(P[k]/TY_CTH-e*cool*(1+.42*(e/95)**2))*dt;}
+    y.w[k]=Math.min(1,y.w[k]+P[k]*TY_KW*wm*(t>110?1+(t-110)*.05:1)*dt);}
+  const wq=1-.6*Math.min(1,(c.wet||0)*1.4);c.tyF=1-(1-tyAxleF(c,0))*wq;c.tyR=1-(1-tyAxleF(c,2))*wq;c.tyG=Math.min(c.tyF,c.tyR);}   // con agua manda el agua: la temperatura cuenta menos
 // multiplicador de desgaste según los ajustes (normal o rápido para carreras cortas)
 function TY_WMUL(){return S.tyre==='x3'?3:S.tyre==='off'?0:1;}
 const TY_NAME=['Del. izq.','Del. der.','Tras. izq.','Tras. der.'];
 // color por temperatura: azul frío, verde bien, naranja/rojo caliente
-function tyColor(t){if(t<50)return '#3d8bff';if(t<68)return '#43c6d9';if(t<=108)return '#2fd16b';if(t<=122)return '#ffb21f';return '#ff3b30';}
+function tyColor(t){if(t<50)return '#3d8bff';if(t<66)return '#43c6d9';if(t<=110)return '#2fd16b';if(t<=132)return '#ffb21f';return '#ff3b30';}
 // ================= IA =================
 // Cada piloto tiene su ritmo (k) y sus rasgos: punto de frenada, regularidad, agresividad al adelantar y defensa.
 function traits(d){let h=7;for(const ch of (d.id||'')+(d.name||''))h=(Math.imul(h,31)+ch.charCodeAt(0))>>>0;const r=()=>{h=(Math.imul(h,1103515245)+12345)>>>0;return (h>>>8)/16777216;};
@@ -3969,12 +4006,14 @@ const LWC=Object.assign({back:6,ahead:22,lat:4.5,vlat:1.4,up:.6,cal:0,l1:0,l1b:.
 // que un Saxo de verdad; este factor deja la mejor vuelta en difícil en la pole real (Jarama ~2:03,5; Navarra 2:22,5; Cheste 2:05,6).
 // MotorLand y Monteblanco no tienen tiempos publicados: la media de los otros. Solo afecta a la IA (el coche del jugador no cambia).
 // (recalculado el 23-12-2026 con la trazada de piloto, tools/pruebas/cal.js: los tiempos de fácil, normal y difícil son los mismos que antes)
-const AIK={jarama:0.8299,navarra:0.8548,cheste:0.8987,motorland:0.8609,monteblanco:0.8429};
+// 31-12-2026 (realismo, fase 2): con el coche nuevo la vuelta perfecta ya es la pole real, así que los niveles se miden por lo lejos que quedan de ella: la misma
+// distancia que antes en cada circuito y nivel (un 0,6–0,8 % menos, porque el coche se deja llevar mejor). Ganar cuesta lo mismo; los tiempos son 6–10 s más lentos.
+const AIK={jarama:0.8839,navarra:0.8943,cheste:0.9274,motorland:0.8807,monteblanco:0.8801};
 // con ese factor la diferencia entre fácil, normal y difícil (y entre pilotos) se abría (Jarama: normal +4,8 % en vez de +3,2 %);
 // se estrecha en la misma proporción para que quede como antes
-const AIKS={jarama:0.65,navarra:0.835,cheste:0.988,motorland:0.719,monteblanco:0.761};
+const AIKS={jarama:0.737,navarra:0.824,cheste:0.869,motorland:0.65,monteblanco:0.754};
 // difícil: parte del camino entre el ritmo de pole real y el límite del coche, por circuito
-const AIKD={jarama:0.516,navarra:0.508,cheste:0.298,motorland:0.394,monteblanco:0.388};
+const AIKD={jarama:0.628,navarra:0.71,cheste:0.31,motorland:0.306,monteblanco:0.438};
 // --- salida (23-12-2026, Gon: «los coches se van todos a la derecha o a la izquierda») ---
 // Antes el carril de cada uno se calculaba respecto a la trazada de carrera, pero la 1.ª vuelta sigue la de grupo: al apagarse el semáforo
 // todos daban un volantazo hacia el mismo lado. Ahora cada coche sale recto por su carril (c.lane, metros desde el eje), unos arrancan mejor que
@@ -3999,7 +4038,7 @@ function launchLane(c,T,dt,cars,lim){const ds=T.ds,N=T.N,u=Math.max(0,c.u);c.lan
   const vl=Math.min(2.1,u*.11)*dt;c.laneOff+=clamp(c.lane-c.laneOff,-vl,vl);return c.laneOff;}
 const ahead0=c=>c.ahd&&!c.ahd.player;
 function aiDrive(c,T,dt,cars,k){
-  {const id=T.def&&T.def.id,lv=DIFF_FORCE??(R.mode==='demo'?'normal':S.diff),b=window.__DIFB??(lv==='dificil'?AIKD[id]??.45:0),a=AIK[id]??1;k=(window.__AIKALL??(a+(1-a)*b))*(1-(1-k)*(window.__AIKSALL??AIKS[id]??1));}
+  {const id=T.def&&T.def.id,lv=DIFF_FORCE??(R.mode==='demo'?'normal':S.diff),b=window.__DIFB??(lv==='dificil'?AIKD[id]??.45:0),a=AIK[id]??1;k=c.kFix||(window.__AIKALL??(a+(1-a)*b))*(1-(1-k)*(window.__AIKSALL??AIKS[id]??1));}
   const pel=R.mode==='race'&&cars.length>1&&!DIFF_FORCE&&S.diff==='normal'&&!c.player&&c.fprog>=T.N&&!WX.on;   // desde la 2.ª vuelta (la 1.ª, con todos juntos, sigue igual de limpia) y en seco: con lluvia solo daba más toques
   if(c.ty||c.dmg)k*=Math.sqrt((c.ty?c.tyG:1)*(c.dmg?dmgGrip(c):1));
   if(WX.on&&!c.noWx)k*=Math.sqrt(WX.ahead[c.idx]);   // lluvia: más despacio donde la trazada está mojada   // menos agarre (neumáticos o daños): curvas más lentas
@@ -4087,7 +4126,8 @@ function aiDrive(c,T,dt,cars,k){
   const newCorner=c.lastCorner==null||Math.abs(((c.apex-c.lastCorner+N*1.5)%N)-N/2)>45;
   if(!calm&&!c.err&&c.inside&&c.apexDist>55&&c.apexDist<120&&newCorner){c.lastCorner=c.apex;
     if(pel&&c.fprog>N&&c.prs>2.5&&!(behind&&behind.player)&&c.apexDist>70&&Math.random()<AIP.pr*(1.6-tr.cons)*(R.errMul??1))c.err={type:'soft',apex:c.apex,t:0,side:c.inside,w:.7+Math.random()*.9};
-    else if(Math.random()<(1-tr.cons)*.065*(R.errMul??1)){const r=Math.random();c.err={type:r<.45?'late':r<.78?'wide':r<.92?'lock':'spin',apex:c.apex,t:0,side:c.inside};AIS.err++;c.errLog={type:c.err.type,t:R.t};}}
+    else if(Math.random()<(1-tr.cons)*.065*(R.errMul??1)){const r=Math.random();c.err={type:r<.45?'late':r<.78?'wide':r<(R.mode==='race'&&c.fprog<N?2:.955)?'lock':'spin',   /* 31-12-2026: con el coche real ese error acaba en trompo; en la 1.ª vuelta, nunca, y después la mitad que antes */
+      apex:c.apex,t:0,side:c.inside};AIS.err++;c.errLog={type:c.err.type,t:R.t};}}
   let la=3+Math.round((1-tr.brk)*2),vMul=1;
   if(c.err){const E=c.err,past=((c.idx-E.apex+N)%N)*ds;E.t+=dt;const before=past>N*ds/2;
     if(E.type==='late'&&before){la=-5;vMul=1.05;}
@@ -4272,8 +4312,9 @@ function audioGraph(x,vol){const now=()=>AU.tNow!=null?AU.tNow:x.currentTime;
       tgt(rasp.frequency,700+rpm*.22,.05);tgt(rG.gain,.05*thr*dip*A,.04);tgt(amG.gain,.045*thr*dip*A,.04);}
     tgt(wh.frequency,(90+spd*24)*pf,.05);tgt(whG.gain,Math.min(.018,spd*.0006)*(.4+thr)*A,.08);
     // ruedas: chirrido en asfalto o piano; bloqueo más grave
-    const onA=c.surf===0||c.surf===1||c.surf===4,sl=sstep(.06,.5,c.slip||0)*Math.min(1,spd/7)*(onA?1:0),lock=!rp&&(c.lockF||c.lockR)&&onA&&spd>4;
-    tgt(sqA.frequency,(lock?520:640)+sl*260+spd*2,.05);tgt(sqB.frequency,(lock?820:1050)+sl*380,.05);tgt(sqG.gain,(.16*sl+(lock?.08:0))*A,.04);tgt(sqLG.gain,.05*sl,.05);sqL.frequency.value=6+Math.random()*6;
+    const onA=c.surf===0||c.surf===1||c.surf===4,wr=rp||c.pitRun?0:Math.max(c.wrF||0,c.wrR||0)*(1-.45*Math.min(1,(c.wet||0)*1.5)),   // el chirrido empieza flojo antes del tope de agarre y sube al pasarse
+      rs=!rp&&(c.wrR||0)>(c.wrF||0)+.1?1:0,sl=Math.max(sstep(.06,.5,c.slip||0),wr*.30,(rp?0:c.spinI||0)*.5)*Math.min(1,spd/7)*(onA?1:0),lock=!rp&&(c.lockF||c.lockR)&&onA&&spd>4;
+    tgt(sqA.frequency,(lock?520:rs?540:640)+sl*260+spd*2,.05);tgt(sqB.frequency,(lock?820:rs?880:1050)+sl*380,.05);tgt(sqG.gain,(.16*sl+(lock?.08:0))*A,.04);tgt(sqLG.gain,.05*sl,.05);sqL.frequency.value=6+Math.random()*6;
     tgt(kerb.frequency,Math.max(8,spd/1.05),.03);tgt(kG.gain,c.surf===1&&spd>3?.22*A:0,.03);
     tgt(gvG.gain,c.surf===3&&spd>2?Math.min(.22,spd*.012)*(.7+Math.random()*.6)*A:0,.03);tgt(grG.gain,c.surf===2&&spd>2?Math.min(.3,spd*.015)*A:0,.05);
     // sensación de velocidad: solo cambia lo que hace el suelo, no el motor
@@ -4443,6 +4484,8 @@ function wheelFx(c,dt){if(dt<=0||R.state==='cd')return;const sp=Math.abs(c.u);if
   else{const dry=1-Math.min(1,wet*1.6);
     if(sl>.115&&dry>.05){const q=Math.min(1,(sl-.10)*2.6)*Math.min(1,sp/6+.2)*dry,lock=c.lockF||c.spinF||(c.inBrk>.55&&!c.lockR);for(let k=go(q*46);k>0;k--){const b=(r()<.5?-1:1)*(.62+r()*.18),[x,z]=at((lock?1.05:-1.3)-r()*.35,b);puff(x,c.y+.10+r()*.12,z,c.vx*(.10+r()*.10)+(r()-.5)*1.4,.35+r()*.75,c.vz*(.10+r()*.10)+(r()-.5)*1.4,.24+r()*.20,1.25+r()*1.25,.9+r()*1.5,(.30+.42*q)*(.7+.3*r()),.1,c.y,2.3,-.25);}
       if(sl>.30)for(let k=go(q*9);k>0;k--){const [x,z]=at(-1.35,(r()<.5?-1:1)*.7);crumb(x,c.y+.08,z,[.012,.012,.013],.022+r()*.022,.5+r()*.5,c.vx*.35+(r()-.5)*3,.8+r()*2.2,c.vz*.35+(r()-.5)*3,c.y+.015);}}
+    // sin autoblocante: al salir a fondo patina la rueda de dentro (humo solo de esa)
+    if(c.spinI>.2&&dry>.1)for(let k=go(c.spinI*36*dry);k>0;k--){const [x,z]=at(1.02-r()*.3,c.spinS*(.64+r()*.16));puff(x,c.y+.10+r()*.1,z,c.vx*(.08+r()*.10)+(r()-.5)*1.2,.35+r()*.7,c.vz*(.08+r()*.10)+(r()-.5)*1.2,.20+r()*.16,1.0+r()*1.0,.7+r()*1.1,.34+.40*c.spinI*r()+.1,.1,c.y,2.3,-.25);}
     // al pisar el piano: polvo de fuera y, a fondo, los bajos rozan
     if(c.surf===1&&dry>.3&&sp>14){for(let k=go(Math.min(1,sp/40)*7);k>0;k--){const [x,z]=at(-1.3,Math.sign(c.off||1)*.75);puff(x,c.y+.12,z,f*sp*.18,.5+r()*.6,s*sp*.18,.3+r()*.2,1.3+r(),.6+r()*.7,.22,.2,c.y,2,.2);}
       if(sp>31&&(c.spkT=(c.spkT||0)-dt)<0){c.spkT=.35+r()*1.3;sparkAt(c,.2+(r()-.5)*2,Math.sign(c.off||1)*.45,3+r()*7|0,.8);}}}}
@@ -4545,7 +4588,7 @@ function simStep(dt){
     const after=Math.floor(c.fprog/T.N);
     if(after>before&&!c.finished)lapDone(c,after);else secUpd(c,T);
     if(c.player&&!c.finished){if(c.rec)recTick(c);R.kmAcc+=Math.abs(c.u)*dt;}
-    if(c.player&&!R.auto){if(c.surf===1&&Math.abs(c.u)>8)buzz(14);if(c.hit>4){buzz(Math.min(120,c.hit*12));}}
+    if(c.player&&!R.auto){if(c.surf===1&&Math.abs(c.u)>8)buzz(14);else if(c.surf===0){if(c.lockF||c.lockR)buzz(34);else if(c.wrR>.75)buzz(26);else if(c.wrF>.85||c.spinI>.4)buzz(11);}if(c.hit>4){buzz(Math.min(120,c.hit*12));}}
     if(c.player&&c.surf>=2&&Math.abs(c.off)>T.w2+2.5)c.validLap=false;
   }
   if(R.cars.length>1)collide(R.cars);
@@ -4650,7 +4693,8 @@ function ghostTimeAt(G,d){if(!G||G.n<2)return null;let lo=0,hi=G.n-1;if(d<=G.d[0
   while(hi-lo>1){const m=(lo+hi)>>1;if(G.d[m]<=d)lo=m;else hi=m;}const dd=G.d[hi]-G.d[lo];return (lo+(dd>1e-3?(d-G.d[lo])/dd:0))/GH_HZ;}
 const PROG={};   // fantasmas de piloto real ya calculados (por circuito)
 function proDrv(){return ALL_DRV[0];}
-function proGhost(id){if(PROG[id])return PROG[id];const d=proDrv();DIFF_FORCE='normal';let s;try{s=new SoloSim(R.T,d,kOf(d,'dificil'),{laps:1,rec:true,err:0}).run();}finally{DIFF_FORCE=null;}// el fantasma «pro» sigue al ritmo de pole real, sea cual sea la dificultad
+const PROK={jarama:1.035,navarra:1.022,cheste:1.036,motorland:1.03,monteblanco:1.01};   // ritmo que da la pole real de cada circuito
+function proGhost(id){if(PROG[id])return PROG[id];const d=proDrv();DIFF_FORCE='normal';let s;try{s=new SoloSim(R.T,d,1,{laps:1,rec:true,err:0});s.c.kFix=PROK[id]||1.01;s.run();}finally{DIFF_FORCE=null;}// el fantasma «pro» hace la pole real, sea cual sea la dificultad
   return PROG[id]=ghostFin(s.rec,s.raw[0]??null,{who:d.short});}
 function myGhost(id){return ghostUnpack(store.get('ghost_'+id,null));}
 let GHM=null;
@@ -4726,7 +4770,7 @@ function setupFx(s){const v=k=>s&&s[k]!=null?s[k]:sdef(k);
 function setupBalance(fx){return clamp((fx.rsf-.5)*2.4+(fx.gR-fx.gF)*5+(fx.BR-fx.BF)*.6-(fx.brkR/(fx.brkF+fx.brkR)-.304)*1.5,-1,1);}
 // 0-100 km/h estimado con el desarrollo elegido (con cambios de marcha y límite de tracción delantera)
 function accel100(fx,v0=0,v1=27.78){let v=v0,t=0,sh=0,g=0;while(g<4&&v/RW*9.5493*GR[g]*fx.fd>REDL-400)g++;const Fmax=MASS*G*.62*1.05;while(v<v1&&t<60){t+=.01;if(sh>0){sh-=.01;v-=(DRAG*v*v+.013*MASS*G)/MASS*.01;continue;}
-    const rpm=Math.max(2600,v/RW*9.5493*GR[g]*fx.fd);if(rpm>REDL-120&&g<4){g++;sh=.28;continue;}const F=Math.min(Fmax*CAR_CAL.grip,torque(Math.min(rpm,REDL))*CAR_CAL.pw*GR[g]*fx.fd*EFF/RW)-DRAG*v*v-.013*MASS*G;v+=F/MASS*.01;}return t;}
+    const rpm=Math.max(2600,v/RW*9.5493*GR[g]*fx.fd);if(rpm>REDL-120&&g<4){g++;sh=.28;continue;}const F=Math.min(Fmax*CAR_CAL.grip,torque(Math.min(rpm,REDL))*CAR_CAL.pw*GR[g]*fx.fd*EFF/RW)-DRAG*v*v-.013*MASS*G;v+=F/(MASS*(1+PHY.mr[g]))*.01;}return t;}
 function topSpeed(fx){let best=0;for(let v=30;v<75;v+=.25){const rpm=v/RW*9.5493*GR[4]*fx.fd;if(rpm>REDL)break;const F=torque(rpm)*CAR_CAL.pw*GR[4]*fx.fd*EFF/RW-DRAG*v*v-.013*MASS*G;if(F>0)best=v;}return best*3.6;}
 
 // --- el box: escena propia (garaje con el coche y la puerta abierta al pit lane), así nunca choca con los edificios del circuito ---
@@ -6275,7 +6319,8 @@ function updVisuals(dt){
     if(c.dmgDirty||c.bmpF||c.bmpR)dmgVis(c,R.t);dirtStep(c,dt);m.root.position.set(c.x,c.y,c.z);m.root.rotation.y=-c.th;c.pitch=lerp(c.pitch,Math.atan(c.slopeF),.2);m.root.rotation.z=c.pitch;
     // balanceo e inclinación de la carrocería: en curva se apoya hacia FUERA y al frenar hunde el morro (hasta el 23-12-2026 iba al revés)
     m.body.rotation.x=lerp(m.body.rotation.x,clamp(-c.ay*.0062,-.062,.062),.15);m.body.rotation.z=lerp(m.body.rotation.z,clamp(c.ax*.0042,-.038,.03),.15);
-    c.spin-=c.u/RW*dt;if(m.wheel)m.wheel.rotation.x=wheelRot(c.steer);if(c.player)cabLook(c,S.cam==='cab'&&!RP.on&&!PH.on&&!R.inBox&&!LIV.on);if(m.cock&&m.cock.group.visible)cockFrame(c,m.cock,dt);
+    c.spin-=c.u/RW*dt;if(m.wheel)m.wheel.rotation.x=wheelRot(c.steer)+(c.player&&!RP.on&&!paused&&c.wrF>.25?(c.wrF-.25)*.055*Math.sin(performance.now()*.094)*(c.surf===0?1:.5):0);   // cuando la delantera llega al tope, el volante tiembla
+    if(c.player)cabLook(c,S.cam==='cab'&&!RP.on&&!PH.on&&!R.inBox&&!LIV.on);if(m.cock&&m.cock.group.visible)cockFrame(c,m.cock,dt);
     m.tail.emissiveIntensity=c.inBrk>.1?9:SPR.lit*2.3;if(m.head)m.head.emissiveIntensity=SPR.lit*5;   // con lluvia y al atardecer, luces encendidas
     if(WX.on&&dt>0&&WX.wetAll>.05)sprayFrame(c,dt);
     if(m.wip)wiperFrame(c,dt);
@@ -6682,8 +6727,9 @@ function openTracks(){
   const wx=wxSegs();
   $('#tOpts').innerHTML=(sel.mode==='quick'?lr+segBtns('Salida','start',[['pole','Pole'],['mid','Mitad'],['back','Última'],['rnd','Al azar']]):sel.mode==='wknd'?lr:
     segBtns('Fantasma','ghost',[['me','Tu récord'],['pro',proDrv().short],['off','No']]))+wx;
-  const info=()=>{const n=S.opp+1,t=sel.track,G=store.get('ghost_'+t,null);
-    $('#tInfo').textContent=sel.mode==='tt'?(S.ghost==='me'?(G?`Persigues tu récord (${fmt(G.lt)}). Cada récord nuevo se guarda como fantasma.`:'Aún no tienes fantasma aquí: tu primera vuelta limpia lo crea.'):S.ghost==='pro'?`Persigues la vuelta de ${proDrv().name} en difícil.`:'Vuelta lanzada sin fantasma; el delta compara con tu récord.'):
+  const avi=sel.mode==='tt'&&store.get('phyAviso',0);if(avi)store.del('phyAviso');
+  const info=()=>{const n=S.opp+1,t=sel.track,G=store.get('ghost_'+t,null);if(avi){$('#tInfo').textContent='El coche ahora agarra como el de verdad y se va más despacio. Tus récords de antes están guardados aparte, en Récords.';return;}
+    $('#tInfo').textContent=sel.mode==='tt'?(S.ghost==='me'?(G?`Persigues tu récord (${fmt(G.lt)}). Cada récord nuevo se guarda como fantasma.`:'Aún no tienes fantasma aquí: tu primera vuelta limpia lo crea.'):S.ghost==='pro'?`Persigues la vuelta de ${proDrv().name}, al ritmo de la pole real de la copa.`:'Vuelta lanzada sin fantasma; el delta compara con tu récord.'):
       sel.mode==='wknd'?`Clasificación de ${Q_LAPS} vueltas contra ${S.opp} pilotos reales y carrera de ${S.laps} vueltas desde tu puesto.`:
       `Sales ${startLabel(S.start,n)} de ${n}, con los pilotos reales de la Saxo Trophy 2026.`;};
   bindSegs($('#tOpts'),(k)=>{info();if(k==='wx'||k==='tod'){R.mode=null;toDemo(sel.track);}});info();
@@ -6717,15 +6763,23 @@ const cabSegs=()=>segBtns('Altura del asiento','seat',[['bajo','Baja'],['medio',
 function viewAdj(on){$('#vAdj').classList.toggle('on',on);$('#pause').classList.toggle('on',!on&&paused);if(on){$('#vaL').innerHTML=cabSegs();bindSegs($('#vaL'));}}
 $('#vaOk').addEventListener('click',()=>viewAdj(false));$('#pView').addEventListener('click',()=>viewAdj(true));
 const pViewUp=()=>{$('#pView').style.display=S.cam==='cab'?'':'none';};
+// «Realista»: un solo botón para correr como en la copa (sin ayudas). Al quitarlo vuelven los ajustes que había. Con pedales de todo o nada (pantalla o teclado)
+// el ABS se queda puesto, porque sin él las ruedas se bloquearían en cada frenada; se puede quitar aparte.
+const REALK=['gear','abs','tc','esc','line','form'];
+const isReal=()=>S.gear==='manual'&&S.tc===false&&S.esc===false&&S.line===false&&S.form===true;
+function setReal(on){if(on){if(!isReal())S.antes=Object.fromEntries(REALK.map(k=>[k,S[k]]));Object.assign(S,{gear:'manual',tc:false,esc:false,line:false,form:true});S.abs=isTouch||!gp();}
+  else Object.assign(S,{gear:'auto',abs:true,tc:true,esc:true,line:true,form:false},S.antes||{});if(!on&&isReal())Object.assign(S,{gear:'auto',abs:true,tc:true,esc:true,line:true,form:false});saveS();}
+function realBox(){const on=isReal();return `<button class="realb${on?' on':''}" id="sReal" aria-pressed="${on}"><span><b>Realista</b><small>${on?(S.abs===false?'Como en la copa, sin ninguna ayuda.':'Como en la copa. El ABS sigue puesto porque el freno es de todo o nada; puedes quitarlo abajo.'):'Sin control de tracción ni de estabilidad, sin línea, cambio manual y vuelta de formación.'}</small></span><i></i></button>`;}
 function renderSettings(){
-  const G={cond:segBtns('Cambio','gear',[['auto','Automático'],['manual','Manual']])+segBtns('Dirección táctil','ctrl',[['buttons','Botones'],['slide','Deslizar'],['tilt','Inclinar']])+segBtns('ABS','abs',[[true,'Sí'],[false,'No']])+segBtns('Control de tracción','tc',[[true,'Sí'],[false,'No']])+segBtns('Control de estabilidad','esc',[[true,'Sí'],[false,'No']])+segBtns('Línea de trazada','line',[[true,'Sí'],['brk','Solo frenadas'],[false,'No']])+(navigator.vibrate?segBtns('Vibración','vib',[[true,'Sí'],[false,'No']]):'')+'<button class="btn" id="sCtl" style="align-self:end;min-height:44px;justify-content:center">Ver los controles</button>',
+  const G={cond:realBox()+segBtns('Cambio','gear',[['auto','Automático'],['manual','Manual']])+segBtns('Dirección táctil','ctrl',[['buttons','Botones'],['slide','Deslizar'],['tilt','Inclinar']])+segBtns('ABS','abs',[[true,'Sí'],[false,'No']])+segBtns('Control de tracción','tc',[[true,'Sí'],[false,'No']])+segBtns('Control de estabilidad','esc',[[true,'Sí'],[false,'No']])+segBtns('Línea de trazada','line',[[true,'Sí'],['brk','Solo frenadas'],[false,'No']])+(navigator.vibrate?segBtns('Vibración','vib',[[true,'Sí'],[false,'No']]):'')+'<button class="btn" id="sCtl" style="align-self:end;min-height:44px;justify-content:center">Ver los controles</button>',
     race:segBtns('Dificultad de los rivales','diff',[['facil','Fácil'],['normal','Normal'],['dificil','Difícil']])+segBtns('Daños','dmg',[['real','Realistas'],['vis','Solo visuales'],['off','Sin daños']])+segBtns('Desgaste de neumáticos','tyre',[['real','Normal'],['x3','Rápido ×3'],['off','Sin desgaste']])+segBtns('Vuelta de formación','form',[[true,'Sí'],[false,'No']])+segBtns('Coche de seguridad','sc',[[true,'Sí'],[false,'No']])+segBtns('Parada en boxes','pit',[['auto','Automática'],['man','Manual']])+segBtns('Reglamento','rules',[['real','Real'],['soft','Suave']])+'<button class="btn" id="sRul" style="align-self:end;min-height:44px;justify-content:center">Ver el reglamento</button>',
     img:segBtns('Cámara','cam',[['chase','Cerca'],['far','Lejos'],['low','Baja'],['orbit','360°'],['cab','1ª persona'],['hood','Capó']])+segBtns('Calidad gráfica','qual',[['auto','Auto'],['alta','Alta'],['media','Media'],['baja','Baja']])+segBtns('Efecto de velocidad','blur',[['si','Sí'],['suave','Suave'],['no','No']])+segBtns('Sonido','snd',[[true,'Sí'],[false,'No']])+segBtns('Volumen','vol',[[.5,'Bajo'],[1,'Medio'],[1.6,'Alto']])+segBtns('Público y megafonía','amb',[[1,'Sí'],[.5,'Bajo'],[0,'No']])+segBtns('Contador de FPS','fps',[[true,'Sí'],[false,'No']]),
     cab:cabSegs()};
   $('#sTabs').innerHTML=[['cond','Conducción'],['race','Carrera'],['img','Imagen y sonido'],['cab','1ª persona']].map(([k,n])=>`<button class="stab${k===sTab?' on':''}" data-t="${k}">${n}</button>`).join('');
   $$('#sTabs .stab').forEach(b=>b.onclick=()=>{sTab=b.dataset.t;renderSettings();});
   $('#sList').innerHTML=G[sTab];$('#settings').classList.toggle('cabt',sTab==='cab');$('#sList').scrollTop=0;{const b=$('#sCtl');if(b)b.onclick=()=>ctlHelp('ajustes');const r=$('#sRul');if(r)r.onclick=()=>openRules();}
-  bindSegs($('#sList'),(k,v)=>{if(k==='snd')setSound(v);if(k==='vol')setSound(S.snd);if(k==='qual'){quality=v==='auto'?autoStart():v;rScale=startScale();Object.assign(AQ,{good:0,chk:0,mid:0,ceil:1,fail:0,tried:false,trial:0,lock:false});applyQuality();}if(k==='fps')$('#fpsBox').style.display=v?'':'none';if(k==='line')lineApply();});}
+  {const b=$('#sReal');if(b)b.onclick=()=>{setReal(!isReal());renderSettings();lineApply();};}
+  bindSegs($('#sList'),(k,v)=>{if(REALK.includes(k)&&$('#sReal')){const o=document.createElement('div');o.innerHTML=realBox();$('#sReal').replaceWith(o.firstElementChild);$('#sReal').onclick=()=>{setReal(!isReal());renderSettings();lineApply();};}if(k==='snd')setSound(v);if(k==='vol')setSound(S.snd);if(k==='qual'){quality=v==='auto'?autoStart():v;rScale=startScale();Object.assign(AQ,{good:0,chk:0,mid:0,ceil:1,fail:0,tried:false,trial:0,lock:false});applyQuality();}if(k==='fps')$('#fpsBox').style.display=v?'':'none';if(k==='line')lineApply();});}
 // campeonato
 function chStage(ch){return ch.round>=CAL.length?'Temporada terminada':ch.stage===0?'Clasificación':ch.stage===1?'Carrera 1':'Carrera 2';}
 function openChamp(){CHM='champ';const ch=champ(),done=ch.round>=CAL.length;
@@ -6770,7 +6824,7 @@ function showResults(){const {rows,fl}=R.result,o=R.opt,ch=o.champ?champ():null;
 function openRecs(){const s=stats();const tile=(v,l)=>`<div class="stt"><b>${v}</b><span>${l}</span></div>`;
   $('#rcStats').innerHTML=tile(s.races,'Carreras')+tile(s.wins,'Victorias')+tile(s.pods,'Podios')+tile(s.poles,'Poles')+tile(s.fl,'Vueltas rápidas')+tile(s.titles,'Títulos')+tile(Math.round(s.km).toLocaleString('es-ES'),'Km recorridos');
   $('#rcTab').innerHTML='<tr><th>Circuito</th><th class="r">Récord</th><th class="r">Vuelta ideal</th><th class="r">Fantasma</th><th class="r">Carreras</th></tr>'+TRACKS.map(t=>{const b=store.get('best_'+t.id,null),sc=bestSecs(t.id),id=sc.every(x=>x!=null)?sc[0]+sc[1]+sc[2]:null,g=store.get('ghost_'+t.id,null),tk=s.trk[t.id];
-    return `<tr><td><b>${esc(EXTRA[t.id].short)}</b><div class="tm">${(t.len/1000).toFixed(3).replace('.',',')} km</div></td><td class="r">${fmt(b)}${store.get('old_best_'+t.id,null)!=null?`<div class="tm">trazado anterior: ${fmt(store.get('old_best_'+t.id,null))}</div>`:''}</td><td class="r">${fmt(id)}</td><td class="r">${g?'<span class="ok">✓</span> '+fmt(g.lt):'—'}</td><td class="r">${tk?tk.r+(tk.w?` · ${tk.w} V`:''):'—'}</td></tr>`;}).join('');
+    return `<tr><td><b>${esc(EXTRA[t.id].short)}</b><div class="tm">${(t.len/1000).toFixed(3).replace('.',',')} km</div></td><td class="r">${fmt(b)}${store.get('antes_best_'+t.id,null)!=null?`<div class="tm">coche de antes: ${fmt(store.get('antes_best_'+t.id,null))}</div>`:''}${store.get('old_best_'+t.id,null)!=null?`<div class="tm">trazado anterior: ${fmt(store.get('old_best_'+t.id,null))}</div>`:''}</td><td class="r">${fmt(id)}</td><td class="r">${g?'<span class="ok">✓</span> '+fmt(g.lt):'—'}</td><td class="r">${tk?tk.r+(tk.w?` · ${tk.w} V`:''):'—'}</td></tr>`;}).join('');
   go('recs');}
 // pausa
 function togglePause(){if($('#vAdj').classList.contains('on')){viewAdj(false);return;}pViewUp();if(CH.on||!R.player||R.mode==='demo'||R.ended||R.inBox||RP.on||PH.on||R.state==='done'&&R.mode==='quali')return;paused=!paused;$('#pause').classList.toggle('on',paused);$('#pRep').style.display=R.mode==='race'&&recAvail()?'':'none';$('#pRep').parentNode.style.gridTemplateColumns=R.mode==='race'&&recAvail()?'':'1fr';$('#pEnd').style.display=R.mode==='quali'?'':'none';$('#pBox').style.display=R.mode==='race'&&!(R.T&&R.T.pit)?'none':'';$('#pBox').textContent=R.mode==='race'?(R.player&&R.player.pitReq?'Cancelar parada en boxes':'Parar en boxes esta vuelta'):'Entrar en boxes';$('#pCamL').textContent=CAMN[S.cam]||'Exterior';$('#pSndL').textContent=S.snd?'Sí':'No';for(const k in tch)if(k!=='pad')tch[k]=false;}
@@ -7028,7 +7082,9 @@ function careerResNote(){const e=R.earn;if(!e)return '';const it=e.items.filter(
 // Código: «SAXO1T-…» (solo tiempo) o «SAXO1G-…» (con fantasma), base64url de un binario pequeño con suma de control.
 // El fantasma va a 5 muestras por segundo y relativo al trazado (avance, distancia al centro y ángulo), ~3 bytes por muestra.
 const RT_IDS=['jarama','navarra','cheste','motorland','monteblanco'],WXC=['dry','rain','mix'],GZ=5;
-const tverH=id=>{let h=7;for(const ch of (id+':'+(TRK_VER[id]||'')))h=(h*31+ch.charCodeAt(0))&255;return h;};
+const tverH=(id,ph=PHY_VER)=>{let h=7;for(const ch of (id+':'+(TRK_VER[id]||'')+(ph?':'+ph:'')))h=(h*31+ch.charCodeAt(0))&255;return h;};
+// reto hecho con el coche de antes del 31-12-2026: el tiempo y el fantasma se alargan hasta el tiempo equivalente de ahora (mismo mérito)
+function retoOld(o){const q=PHY_K[o.track]||1.065;o.lt0=o.lt;o.lt*=q;o.eq=true;const g=o.ghost;if(g&&g.length>1){const n=Math.round((g.length-1)*q)+1,h=[];for(let i=0;i<n;i++){const f=Math.min(g.length-1,i/q),a=Math.min(g.length-2,Math.floor(f)),t=f-a;h.push(g[a].map((v,k)=>k===2?v+wrapA(g[a+1][2]-v)*t:lerp(v,g[a+1][k],t)));}o.ghost=h;}return o;}
 const crc16=u=>{let c=0xffff;for(const b of u){c^=b<<8;for(let k=0;k<8;k++)c=c&0x8000?((c<<1)^0x1021)&0xffff:(c<<1)&0xffff;}return c;};
 const b64u=u=>{let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');};
 const ub64=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;};
@@ -7061,7 +7117,7 @@ function retoDecode(code){code=String(code||'').replace(/\s+/g,'');const m=code.
   const tv=u8(),fl=u8(),lt=u24()/1000,date=Date.UTC(2026,0,1)+u16()*864e5,nl=u8(),name=new TextDecoder().decode(u.subarray(p,p+nl));p+=nl;
   const o={track,okVer:tv===tverH(track),wx:WXC[fl&3]||'dry',tod:fl&4?'tarde':'dia',abs:!!(fl&8),tc:!!(fl&16),esc:!!(fl&32),manual:!!(fl&64),lt,date,name,code,ghost:null};
   if(gh){const n=u16();let d=u16()/4;const S5=[];for(let i=0;i<n;i++){if(i)d+=u8()/4;S5.push([d,s8()*.075,s8()*.01]);}o.ghost=S5;}
-  if(p!==u.length-2)throw new Error('El código está mal copiado.');return o;}
+  if(p!==u.length-2)throw new Error('El código está mal copiado.');if(!o.okVer&&tv===tverH(track,'')){o.okVer=true;retoOld(o);}return o;}
 const retoId=o=>o.track+'|'+o.name+'|'+Math.round(o.lt*1000)+'|'+(o.ghost?'g':'t');
 const condTxt=o=>(o.wx==='rain'?'lluvia':o.wx==='mix'?'cambiante':'seco')+' · '+(o.tod==='tarde'?'atardecer':'día');
 function retosList(){return store.get('retos',[]);}
@@ -7105,7 +7161,7 @@ function retosUI(){$$('#xTabs button').forEach(b=>b.classList.toggle('on',b.data
   $$('#xBody [data-ans]').forEach(b=>b.onclick=()=>{const i=+b.dataset.ans,e=L[i],P=store.get('retoG_'+e.id,null),G=ghostUnpack(P);if(!G)return;
     const code=makeCode(e.track,true,{lt:e.best,wx:e.wx,tod:e.tod,date:P.date,G});$('#xAns'+i).innerHTML=`<div class="lbl">Tu respuesta (tu mejor vuelta con fantasma)</div><textarea class="xcode" readonly>${code}</textarea><div class="xrow"><button class="btn go">Copiar</button><button class="btn">Guardar o enviar</button></div>`;
     const ta=$('#xAns'+i+' textarea'),bs=$$('#xAns'+i+' .btn');bs[0].onclick=()=>copyCode(ta);bs[1].onclick=()=>shareCode(code,e.track);});}
-function retoCard(o){return `<div class="xcard"><b>${esc(o.name)} · ${fmt(o.lt)}</b><div class="tm">${esc(DEFS[o.track].name)} · ${condTxt(o)} · ${o.ghost?'con fantasma':'solo tiempo'}${o.date?' · '+new Date(o.date).toLocaleDateString('es-ES'):''}</div>
+function retoCard(o){return `<div class="xcard"><b>${esc(o.name)} · ${fmt(o.lt)}</b><div class="tm">${esc(DEFS[o.track].name)} · ${condTxt(o)} · ${o.ghost?'con fantasma':'solo tiempo'}${o.date?' · '+new Date(o.date).toLocaleDateString('es-ES'):''}</div>${o.eq?`<div class="tm">Hecho con el coche de antes (${fmt(o.lt0)}), que agarraba más: este es el tiempo equivalente ahora.</div>`:''}
   <div class="tm">Ayudas de ${esc(o.name)}: ${[o.abs?'ABS':'',o.tc?'control de tracción':'',o.esc?'estabilidad':''].filter(Boolean).join(', ')||'ninguna'} · cambio ${o.manual?'manual':'automático'}. Corres con las tuyas y con el clima y la hora del reto.</div></div>`;}
 $('#xTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;XR.tab=b.dataset.t;retosUI();});
 function copyCode(ta){ta.focus();ta.select();ta.setSelectionRange(0,ta.value.length);let ok=false;
