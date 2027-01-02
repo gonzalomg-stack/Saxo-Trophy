@@ -2887,7 +2887,7 @@ MAT.glassIn=MAT.glass.clone();MAT.glassIn.opacity=.12;
 MAT.glassMe=MAT.glass.clone();MAT.glassMe.opacity=.46;   // mi coche: se ve el interior de carreras por la luneta
 MAT.glassFar=MAT.glass.clone();MAT.glassFar.opacity=1.25;   // coches lejanos: no llevan interior, así que el cristal va casi opaco
 // 1.ª persona del jugador: luz de cabina y cristal claro; fuera de esa cámara (o en repetición y foto), todo como siempre
-function cabLook(c,on){if(!c||!c.m)return;INTL.value=on?INTL_T:0;const m=c.m;if(m.cock){const v=on&&!m.far;if(m.cock.group.visible!==v)m.cock.group.visible=v;if(v&&m.parts.inter)m.parts.inter.visible=false;if(!m.far&&m.parts.dec.visible===v){m.parts.dec.visible=!v;if(m.parts.kit)m.parts.kit.visible=m.parts.kitD.visible=!v;}   /* las pegatinas de fuera no se ven desde dentro */}const cur=m.hi.material[1],want=on&&(m.cock||!c.glass)?MAT.glassIn:c.glass?crackMat(c.glass):c.player?MAT.glassMe:MAT.glass;
+function cabLook(c,on){if(!c||!c.m)return;INTL.value=on?INTL_T:0;const m=c.m;if(m.cock){const v=on&&!m.far;if(m.cock.group.visible!==v)m.cock.group.visible=v;{const w=v?SAXO.geoC:SAXO.geo;if(m.hi.geometry!==w)m.hi.geometry=w;if(v&&!m.cock.mh){const q=m.cock.mh=new THREE.Mesh(SAXO.geoM,m.hi.material[0]);q.receiveShadow=true;q.position.y=m.cock.ml||0;m.cock.group.add(q);}}if(v&&m.parts.inter)m.parts.inter.visible=false;if(!m.far&&m.parts.dec.visible===v){m.parts.dec.visible=!v;if(m.parts.kit)m.parts.kit.visible=m.parts.kitD.visible=!v;}   /* las pegatinas de fuera no se ven desde dentro */}const cur=m.hi.material[1],want=on&&(m.cock||!c.glass)?MAT.glassIn:c.glass?crackMat(c.glass):c.player?MAT.glassMe:MAT.glass;
   if(cur!==want)m.hi.material[1]=want;}   // las grietas vistas desde dentro son otra malla (cockCrack, en 03c_cockpit.js)
 const BLOBG=new THREE.PlaneGeometry(4.3,2.2);   // sombra de contacto, la misma para todos
 const SX={L:3.72,xf:3.0,xr:.62,ar:.37},LV=.9;
@@ -2987,7 +2987,7 @@ function strapGeo(){const P=[[-.06,.004],[.006,.006],[.026,.002],[.039,-.010],[.
 const hatchX=y=>{let a=RX,b=.66;for(let k=0;k<20;k++){const m=(a+b)/2;pint(TOPP,m)<y?a=m:b=m;}return a;};   // x del portón y de la luneta a esa altura
 function saxoBase(){if(SAXO)return SAXO;
   // detalles con color sólido (UV a un parche de la textura)
-  const o=new THREE.Object3D(),det=[];let VF=0;   // VF: piezas que cambian de un rival a otro (alerón y retrovisores); van al final para poder quitarlas
+  const o=new THREE.Object3D(),det=[];let VF=0;   // VF: piezas que cambian de un rival a otro (1 alerón y cierres, 2 retrovisores); van al final para poder quitarlas
   const put=(g,patch,x,y,z,rx=0,ry=0,rz=0,sx=1,sy=1,sz=1)=>{o.position.set(x,y,z);o.rotation.set(rx,ry,rz);o.scale.set(sx,sy,sz);o.updateMatrix();
     const uvA=g.attributes.uv;for(let i=0;i<uvA.count;i++)uvA.setXY(i,.05+.1*patch,.05);g.clearGroups();   // cajas y cilindros traen un grupo por cara: sin esto, parte de sus caras iba al cristal
     det.push([g,o.matrix.clone(),VF]);};
@@ -2996,7 +2996,7 @@ function saxoBase(){if(SAXO)return SAXO;
   const wq=(z,hw)=>Math.max(0,(Math.min(1,Math.abs(z)/hw)-SHAPE.w0)/(1-SHAPE.w0))**2,hwF=pint(HWP,SX.L),hwR=pint(HWP,0);
   const endF=(z,y=.3)=>SX.L-1.86-planF(Math.abs(z)/hwF)+bumpF(y),endR=(y,z)=>-1.86+SHAPE.cR*wq(z,hwR)-bumpY(y)+(y>.70?hatchX(y):RX);
   for(const s of [-1,1]){
-    VF=1;{const g=sqBall(.54,18,12),p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i)*s;p.setXYZ(i,x>0?x:-.60*Math.min(1,-x*2.3),p.getY(i)*(1-.20*z)*(1-.12*Math.max(0,x)),p.getZ(i));}g.computeVertexNormals();put(g,PATCH.black,.552,.918,s*.868,0,-s*.16,0,.086,.076,.092);}put(sqBall(.5),PATCH.lens,.5005,.920,s*.866,0,-s*.16,0,.004,.055,.068);put(B(.11,.046,.10),PATCH.black,.590,.872,s*.785,0,0,s*.35);VF=0;
+    VF=2;{const g=sqBall(.54,18,12),p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i)*s;p.setXYZ(i,x>0?x:-.60*Math.min(1,-x*2.3),p.getY(i)*(1-.20*z)*(1-.12*Math.max(0,x)),p.getZ(i));}g.computeVertexNormals();put(g,PATCH.black,.552,.918,s*.868,0,-s*.16,0,.086,.076,.092);}put(sqBall(.5),PATCH.lens,.5005,.920,s*.866,0,-s*.16,0,.004,.055,.068);put(B(.11,.046,.10),PATCH.black,.590,.872,s*.785,0,0,s*.35);VF=0;
     put(sqBall(.45),PATCH.black,-.446,.797,s*.8115,0,0,0,.025,.056,.010);put(sqBall(.45),PATCH.paint,-.445,.797,s*.8160,0,0,0,.015,.048,.016);   // tirador vertical junto al canto de la puerta
   }
   // alerón corto VTS del color del coche (foto de la trasera): sale del borde del techo por encima de la luneta y cae por los lados
@@ -3013,11 +3013,11 @@ function saxoBase(){if(SAXO)return SAXO;
     for(const [y,w] of [[.622,.222],[.640,.272],[.658,.296]]){const sx=z=>frontX(z,y)-1.86-.014;for(let k=0;k<6;k++){const a=lerp(-w,w,k/6),b=lerp(-w,w,(k+1)/6),xa=sx(a),xb=sx(b);put(B(.030,.0045,Math.hypot(b-a,xb-xa)*1.03),PATCH.dark,(xa+xb)/2-.004,y,(a+b)/2,0,Math.atan2(xb-xa,b-a),.10);}}}
   {const g=strapGeo();put(g,PATCH.red,endF(.425,.31),.314,.425,0,.16,0);}  // ganchos de remolque
   put(B(.42,.12,.3),PATCH.dark,-1.46,.315,-.36);   // escape
-  VF=1;for(const s of [-1,1]){for(const [x,z,r] of [[1.535,.50,-.30],[.90,.55,-.19]]){const y=pint(TOPP,x+1.86)-(x>1?.010:.001),nx=-Math.sin(r),ny=Math.cos(r);put(Cy(.021,.005),PATCH.silver,x,y,s*z,0,0,r);put(Cy(.0062,.030),PATCH.silver,x+nx*.014,y+ny*.014,s*z,0,0,r);put(B(.052,.0055,.0055),PATCH.silver,x+nx*.018,y+ny*.018,s*z,0,.5*s,r);put(B(.006,.006,.030),PATCH.red,x+nx*.018-.026,y+ny*.018,s*z+.014*s+.012,0,.5*s,r);}}VF=0;   // pasadores del capó (los rivales llevan otros más completos)
+  VF=1;for(const s of [-1,1]){for(const [x,z,r,y] of [[1.535,.50,-.30,.7665],[.90,.55,-.19,.9355]]){const nx=-Math.sin(r),ny=Math.cos(r);put(Cy(.021,.005),PATCH.silver,x,y,s*z,0,0,r);put(Cy(.0062,.030),PATCH.silver,x+nx*.014,y+ny*.014,s*z,0,0,r);put(B(.052,.0055,.0055),PATCH.silver,x+nx*.018,y+ny*.018,s*z,0,.5*s,r);put(B(.006,.006,.030),PATCH.red,x+nx*.018-.026,y+ny*.018,s*z+.014*s+.012,0,.5*s,r);}}VF=0;   // pasadores del capó (los rivales llevan otros más completos)
     // anillos: los de cerca, más; los de lejos comparten con los de cerca el 1.º, 3.º y 5.º de cada extremo (los pilotos de lejos se apoyan en ellos)
   const X96=ringX(96).map(x=>RX+x*(SX.L-RX)/SX.L),XH=[...X96.slice(0,9),...X96.slice(9,87).filter((x,k)=>k%3===1&&x<3.06),3.12,3.19,3.26,3.325,3.385,3.44,3.49,3.535,3.575,3.61,3.64,3.665,3.685,3.70,3.712,SX.L],XL=[X96[0],X96[3],X96[6],.30,.55,.72,.98,1.41,1.86,2.08,2.35,2.64,2.85,3.05,3.25,3.42,3.55,3.635,3.69,SX.L];
   const RH=XH.map(ringN),capC=RH.map((r,i)=>i===0?capCenter(r,-1,XH[0]):i===RH.length-1?capCenter(r,1,XH[i]):null);
-  det.sort((a,b)=>a[2]-b[2]);const vN=det.reduce((a,[g,,v])=>a+(v?(g.index?g.index.count:g.attributes.position.count):0),0);
+  det.sort((a,b)=>a[2]-b[2]);const cnt=w=>det.reduce((a,[g,,v])=>a+(v>=w?(g.index?g.index.count:g.attributes.position.count):0),0),vN=cnt(1),vM=cnt(2);
   let lo;const BD=carBody(XH,RH,capC),geo=mergeIdx([[BD.g,null],...det]),RL=XL.map(ringN);lo=mergeIdx([[carBody(XL,RL,RL.map((r,i)=>i===0?capC[0]:i===RL.length-1?capC[capC.length-1]:null),true).g,null]]);
   // interior: jaula, baquet, piloto, volante y salpicadero (colores por vértice)
   const mkIn=()=>{const ins=[],code=[];const addI=(g,c,m)=>{const h=g.index?g.toNonIndexed():g;h.applyMatrix4(m);ins.push(h);for(let i=0;i<h.attributes.position.count;i++)code.push(c);};
@@ -3078,8 +3078,10 @@ function saxoBase(){if(SAXO)return SAXO;
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.computeVertexNormals();return g;})();
   {const h=LMP(HLP.w*.84,HLP.h*.72,HLP.p,HLP.d,3,1,lo),u=h.attributes.uv,q=h.attributes.position;for(let i=0;i<u.count;i++){u.setXY(i,.15,.05);q.setX(i,q.getX(i)+.018);}const L2=mergeIdx([[lo,null],[h,null]]);const n=L2.attributes.position.count,c=new Float32Array(n*3).fill(.8);c.set(lo.attributes.color.array);L2.setAttribute('color',new THREE.BufferAttribute(c,3));lo=L2;}
   // la misma carrocería sin alerón ni retrovisores (rivales: cada uno lleva los suyos, 03g_rivals.js); comparte los datos con la completa
-  const geoR=new THREE.BufferGeometry();for(const k of ['position','normal','uv','color'])geoR.setAttribute(k,geo.attributes[k]);geoR.setIndex(geo.index);{const [a,b]=geo.groups;geoR.addGroup(a.start,a.count-vN,0);geoR.addGroup(b.start,b.count,1);}geoR.boundingSphere=geo.boundingSphere;
-  SAXO={geo,geoR,lo,inter,code,dec,head,tail,tailLo,det2,lay,endR,endF,ray:rayGrid};
+  const part=(n,ix)=>{const q=new THREE.BufferGeometry();for(const k of ['position','normal','uv','color'])q.setAttribute(k,geo.attributes[k]);if(ix)q.setIndex(ix);else{q.setIndex(geo.index);const [a,b]=geo.groups;q.addGroup(a.start,a.count-n,0);q.addGroup(b.start,b.count,1);}q.boundingSphere=geo.boundingSphere;return q;};
+  // geoR: sin alerón ni retrovisores (rivales). geoC: sin retrovisores (mi coche en 1.ª persona, que los lleva aparte: geoM)
+  const geoR=part(vN),geoC=part(vM),geoM=part(0,(({start,count})=>[...geo.index.array.subarray(start+count-vM,start+count)])(geo.groups[0]));
+  SAXO={geo,geoR,geoC,geoM,lo,inter,code,dec,head,tail,tailLo,det2,lay,endR,endF,ray:rayGrid};
   return SAXO;}
 function mergeIdx(list){let nv=0,ni=0;const gs=list.map(([g,m])=>{if(m)g.applyMatrix4(m);if(!g.index){g.setIndex([...Array(g.attributes.position.count).keys()]);}nv+=g.attributes.position.count;ni+=g.index.count;return g;});
   const P=new Float32Array(nv*3),N=new Float32Array(nv*3),U=new Float32Array(nv*2),I=new Uint32Array(ni),groups=[];let v=0,q=0;
@@ -3513,7 +3515,15 @@ const FTZ={z:.80,d:.035};
 // posición de cada marcha en la H: [adelante, derecha] (radianes)
 const LGT={R:[-.17,.12],0:[0,0],1:[.17,-.12],2:[-.17,-.12],3:[.17,0],4:[-.17,0],5:[.17,.12]};
 // cada fotograma (solo si la cabina se ve): agujas, luces de cambio, sol y brazos
-function cockFrame(c,k,dt){const sp=Math.abs(c.u)*3.6,rpm=c.rpm||900,now=performance.now();
+// retrovisor de la puerta en 1.ª persona: a su altura real caía justo detrás de las flechas de girar (Gon, 2-1-2027). Se sube lo justo para
+// que quede entero por encima de los botones, con el asiento, el ángulo y la pantalla que tenga cada uno. Por fuera sigue en su sitio.
+// Se recalcula dos veces por segundo; sin botones a ese lado (inclinación, teclado) se queda a su altura.
+function mirLift(k){const now=performance.now();if(now<(k.mlT||0))return;k.mlT=now+500;const V=cabView(),H=innerHeight,f=Math.tan(V.f*Math.PI/360),cp=Math.cos(V.p),sp=-Math.sin(V.p),W=innerWidth/2,
+  at=(x,y,z)=>{const dx=x-V.x,dy=y-V.y,d=dx*cp+dy*sp;return [W+(z-CABZ)/d/f*H/2,H/2-(dy*cp-dx*sp)/d/f*H/2];},xR=at(.50,.92,-.775)[0]+4,xL=at(.50,.92,-.96)[0];
+  let lim=0,top=0;const t=$('#touch');if(t&&t.classList.contains('on')){if(t.classList.contains('slide'))lim=H*.72;else for(const id of ['tL','tR','tB','tG']){const r=$('#'+id).getBoundingClientRect();if(r.width&&r.left<xR&&r.right>xL)lim=lim?Math.min(lim,r.top):r.top;}}
+  let y=0;if(lim){const K=1-2*(lim-7)/H,dx=.50-V.x,kk=K*f;y=clamp((kk*dx*cp+dx*sp)/(cp-kk*sp)+V.y-.842,0,.19);}
+  k.ml=y;if(k.mh)k.mh.position.y=y;}
+function cockFrame(c,k,dt){mirLift(k);const sp=Math.abs(c.u)*3.6,rpm=c.rpm||900,now=performance.now();
   // cambio de marcha: la mano baja a la palanca (0,13 s), la lleva por la H hasta la marcha nueva y vuelve al volante; si encadena reducciones, se queda en el pomo
   const ge=c.rev?'R':c.gear||0;if(k.g0!==ge){k.la=[k.lev,k.lat];k.lb=LGT[ge]||LGT[0];if(k.g0==null||c.engOff){k.sh=9;k.lev=k.lb[0];k.lat=k.lb[1];}else k.sh=k.sh<.34?.12:0;k.g0=ge;}
   if(k.sh<1){k.sh+=dt;const t=k.sh,q=smooth01((t-.12)/.13);k.reach=t<.13?smooth01(t/.13):t<.28?1:1-smooth01((t-.28)/.26);k.lev=q<.5?k.la[0]*(1-2*q):k.lb[0]*(2*q-1);k.lat=lerp(k.la[1],k.lb[1],smooth01((q-.25)*2));if(t>=.56){k.sh=9;k.reach=0;}}
@@ -3526,7 +3536,7 @@ function cockFrame(c,k,dt){const sp=Math.abs(c.u)*3.6,rpm=c.rpm||900,now=perform
   const b=c.m.body;b.updateWorldMatrix(true,false);CABU.uInv.value.copy(b.matrixWorld).invert();CABU.uL.value.copy(sun.position).sub(sun.target.position).normalize().transformDirection(CABU.uInv.value);
   {const on=!!(c.glass&1);if(on&&!k.crk)cockCrack(k);if(k.crk){if(k.crk.visible!==on)k.crk.visible=on;k.crk.material.color.setScalar(S.tod==='tarde'?.5:S.wx!=='dry'?.55:.8);}}
   // el motor y los baches mueven un poco el volante y el retrovisor
-  const t=performance.now()/1000,v=(c.surf>=1?.9:.25)*Math.min(1,sp/60)+.12*Math.min(1,rpm/3000);k.tilt.position.set(CK.wc.x,CK.wc.y+Math.sin(t*61)*.0004*v,CK.wc.z+Math.sin(t*47)*.0003*v);k.mir.position.y=Math.sin(t*83)*.0006*v;k.mbox.position.y+=Math.sin(t*79)*.00022*v-BMP.y*.16;k.tilt.position.y+=BMP.y*.22;
+  const t=performance.now()/1000,v=(c.surf>=1?.9:.25)*Math.min(1,sp/60)+.12*Math.min(1,rpm/3000);k.tilt.position.set(CK.wc.x,CK.wc.y+Math.sin(t*61)*.0004*v,CK.wc.z+Math.sin(t*47)*.0003*v);k.mir.position.y=(k.ml||0)+Math.sin(t*83)*.0006*v;k.mbox.position.y+=Math.sin(t*79)*.00022*v-BMP.y*.16;k.tilt.position.y+=BMP.y*.22;
   pilotPose(k);}
 // ================= carrocería cercana (23-12-2026) =================
 // La superficie sale de las mismas secciones que siempre (la decoración y los daños no cambian), pero:
@@ -4038,7 +4048,7 @@ function rvParts(){const B=saxoBase(),A=[],I=[],V=(x,y,z)=>new THREE.Vector3(x,y
     for(let i=0;i<n;i++){const x=p.getX(i)+1.86,y=p.getY(i),h=halfProfile(x,false);let j=2.6;for(let k=1;k<h.length-1;k++)if(y>=h[k][0]&&y<h[k+1][0]){j=k+(y-h[k][0])/(h[k+1][0]-h[k][0]);break;}j=Math.max(j,2.6);if(p.getZ(i)<0)j=38-j;u.setXY(i,x/SX.L,1-j/38*LV);const a=.62+.38*sstep(.12,.58,y);c.set([a,a,a],i*3);}q.setAttribute('color',new THREE.BufferAttribute(c,3));q.boundingSphere=new THREE.Sphere(V(0,.5,0),2.3);return q;})();
   // cierres rápidos: capó (dos delante y dos junto al parabrisas) y portón; con su chapa, la grapa y el cordón
   const pin=(x,y,z,rz,ry=0,v=0)=>{add(cy(.021,.005,12),S,x,y,z,0,0,rz,6,v);const u=V(-Math.sin(rz),Math.cos(rz),0);add(cy(.006,.030,8),'#e7eaec',x+u.x*.014,y+u.y*.014,z,0,0,rz,6,v);add(bx(.052,.0055,.0055),'#e7eaec',x+u.x*.018,y+u.y*.018,z,0,ry,rz,6,v);add(bx(.006,.006,.030),R,x+u.x*.018-.03*Math.cos(ry),y+u.y*.018,z+.03*Math.sin(ry)+.012,0,ry,rz,0,v);};
-  for(const s of [-1,1]){pin(1.535,Yr(3.395)+.004,s*.51,-.30,.5*s,0);pin(.90,Yr(2.76)+.006,s*.56,-.18,-.5*s);}
+  for(const s of [-1,1]){pin(1.535,.7640,s*.51,-.30,.5*s,0);pin(.90,.9345,s*.56,-.18,-.5*s);}
   rearBits(add,X,14);
   tube(V(-1.24,.345,-.66),V(-1.24,.345,.66),.034,'#24272b');
   // cinta de remolque de delante
